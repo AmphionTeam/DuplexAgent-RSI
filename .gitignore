@@ -46,3 +46,6 @@ runs/
 # local data: synthesized sim/RSI banks, live scenario sets, personal notes
 local/
 README_ZH.md
+
+# source screen recordings; the compressed copy is assets/dsh-demo.mp4
+/dsh-demo.mov

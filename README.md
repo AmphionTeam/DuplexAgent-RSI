@@ -10,6 +10,12 @@
 
 A full-duplex voice agent. A realtime speech model stays on the live channel and keeps talking and listening; search, reasoning and coding run in the background on a text model and on coding agents such as DeepSeek Harness, Cursor CLI or Codex. The harness between them is a small set of files you can read, trace and edit, and a self-improvement loop (RSI) edits it against its own traces.
 
+## Demo
+
+[![Voice collaboration inside DeepSeek Harness](assets/dsh-demo.jpg)](assets/dsh-demo.mp4)
+
+A session in DeepSeek Harness. The companion stays on the microphone, a spoken task opens as a conversation, and the result is spoken back.
+
 The design follows the technical report [DuplexAgent-RSI](https://arxiv.org/abs/2610.11299); this repository develops it further, with [JEV](https://openrouter.ai) as the decision model.
 
 | Speech frontend | Harness | Backend |
@@ -25,6 +31,7 @@ The design follows the technical report [DuplexAgent-RSI](https://arxiv.org/abs/
 
 ## Contents
 
+- [Demo](#demo)
 - [Ways to run it](#ways-to-run-it)
 - [Getting started](#getting-started): install, API keys, speech frontend, coding agents, first run
 - [Voice collaboration in DeepSeek Harness](#voice-collaboration-in-deepseek-harness)
@@ -168,7 +175,7 @@ In `/api/health`, `frontend.ok` is a real round trip to the speech model and `ba
 
 ## Voice collaboration in DeepSeek Harness
 
-The plugin `@local/duplexagent-dsh-voice` (`integrations/dsh-voice`) puts the front-desk voice inside the DeepSeek Harness (DSH) desktop app. DSH starts it with the app; "做一个贪吃蛇小游戏" opens a new DSH conversation you can watch, "在 2048 那个窗口里加个最高分" continues that one, a correction while it works joins the running Turn, and "停一下" cancels the Turn and keeps the conversation. Results are read back once, by window.
+The plugin `@local/duplexagent-dsh-voice` (`integrations/dsh-voice`) puts the front-desk voice inside the DeepSeek Harness (DSH) desktop app. DSH starts it with the app; "做一个贪吃蛇小游戏" opens a new DSH conversation you can watch, "在 2048 那个窗口里加个最高分" continues that one, a correction while it works joins the running Turn, and "停一下" cancels the Turn and keeps the conversation. Results are read back once, by window. A recording of this is in the [demo](#demo).
 
 **Requirements.** macOS, the [DeepSeek Harness desktop app](https://www.deepseek.com/en/harness/) opened at least once (so `~/.dsh/profiles/desktop` exists), this repository with its `.venv` (step 1), a DashScope and an OpenRouter key (step 2).
 
