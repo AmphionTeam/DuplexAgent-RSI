@@ -12,7 +12,7 @@ A full-duplex voice agent. A realtime speech model stays on the live channel and
 
 ## Demo
 
-[![Voice collaboration inside DeepSeek Harness](assets/dsh-demo.jpg)](assets/dsh-demo.mp4)
+https://github.com/user-attachments/assets/7f26e700-f18b-48e8-a5e3-b5e3e17d133e
 
 A session in DeepSeek Harness. The companion stays on the microphone, a spoken task opens as a conversation, and the result is spoken back.
 
