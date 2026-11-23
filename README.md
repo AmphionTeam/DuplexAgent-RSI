@@ -43,7 +43,7 @@ The design follows the technical report [DuplexAgent-RSI](https://arxiv.org/abs/
 Python 3.11 or newer (CI runs 3.11 and 3.12). On macOS leave the system `/usr/bin/python3` (3.9) alone and use a separate interpreter, e.g. from [python.org](https://www.python.org/downloads/), Homebrew or `uv python install 3.12`.
 
 ```bash
-git clone https://github.com/VincentSYD/DuplexAgent.git && cd DuplexAgent
+git clone https://github.com/AmphionTeam/DuplexAgent-RSI.git && cd DuplexAgent
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e '.[demo,dev]'
