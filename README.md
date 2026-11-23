@@ -1,6 +1,12 @@
 # DuplexAgent
 
-[Paper (arXiv:2610.11299)](https://arxiv.org/abs/2610.11299) · [Demo page](https://amphionteam.github.io/DuplexAgent-RSI-Demo/)
+[Paper](https://arxiv.org/abs/2610.11299) · [Demo](https://amphionteam.github.io/DuplexAgent-RSI-Demo/) · [Harness](docs/harness.md) · [Frontends](docs/frontends.md) · [Backends](docs/backends.md) · [RSI](docs/rsi.md)
+
+[![arXiv](https://img.shields.io/badge/arXiv-2610.11299-b31b1b)](https://arxiv.org/abs/2610.11299)
+[![Demo](https://img.shields.io/badge/Demo-page-2563eb?logo=googlechrome&logoColor=white)](https://amphionteam.github.io/DuplexAgent-RSI-Demo/)
+[![CI](https://github.com/AmphionTeam/DuplexAgent-RSI/actions/workflows/ci.yml/badge.svg)](https://github.com/AmphionTeam/DuplexAgent-RSI/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-%E2%89%A53.11-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/)
+[![License](https://img.shields.io/badge/license-Apache%202.0-16a34a?logo=apache&logoColor=white)](LICENSE)
 
 A full-duplex voice agent. A realtime speech model stays on the live channel and keeps talking and listening; search, reasoning and coding run in the background on a text model and on coding agents such as DeepSeek Harness, Cursor CLI or Codex. The harness between them is a small set of files you can read, trace and edit, and a self-improvement loop (RSI) edits it against its own traces.
 
@@ -25,7 +31,7 @@ The design follows the technical report [DuplexAgent-RSI](https://arxiv.org/abs/
 - [Talking to agent windows](#talking-to-agent-windows)
 - [Offline: simulator and RSI](#offline-simulator-and-rsi)
 - [Architecture](#architecture): harness, decisions, trace, RSI, layout
-- [Troubleshooting](#troubleshooting) · [Status](#status) · [License](#license)
+- [Troubleshooting](#troubleshooting) · [Status](#status) · [Citation](#citation) · [License](#license)
 
 ## Ways to run it
 
@@ -43,7 +49,8 @@ The design follows the technical report [DuplexAgent-RSI](https://arxiv.org/abs/
 Python 3.11 or newer (CI runs 3.11 and 3.12). On macOS leave the system `/usr/bin/python3` (3.9) alone and use a separate interpreter, e.g. from [python.org](https://www.python.org/downloads/), Homebrew or `uv python install 3.12`.
 
 ```bash
-git clone https://github.com/AmphionTeam/DuplexAgent-RSI.git && cd DuplexAgent
+git clone https://github.com/AmphionTeam/DuplexAgent-RSI.git
+cd DuplexAgent-RSI
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e '.[demo,dev]'
@@ -335,8 +342,20 @@ scripts/              run.sh, run-pet.sh, install-dsh-plugin.sh, rsi.py
 
 Tested offline (`pytest`, CI): the engine, decisions, windows, backends against a fake agent CLI, the realtime adapter's translation, the trace reader, the CLI and RSI rounds. Run live by voice through Qwen Realtime: the text model on OpenRouter, DeepSeek Harness (CLI and desktop plugin) and Cursor CLI. Not yet run against the real programs or services: the StepFun and Gemini Live adapters (their wire format follows each provider's documentation and is covered by unit tests), the OpenAI GA session shape, the other agent CLI profiles, and text-model providers other than OpenRouter. [docs/backends.md](docs/backends.md) and [docs/frontends.md](docs/frontends.md) say which parts those are; expect to adjust a flag the first time you use one of them.
 
+## Citation
+
+If you use this in research, please cite the technical report. `CITATION.cff` has the same record.
+
+```bibtex
+@article{shen2026duplexagent,
+  title   = {DuplexAgent-RSI: Recursive Harness Improvement for Full-Duplex Voice Agent Collaboration},
+  author  = {Shen, Yingda and Wang, Yuxiang and Feng, Kunyu and Ni, Qinke and Li, Jiaqi and Hsu, Minghao and Zhang, Junan and Chen, Dekun and Bian, Yutong and Wu, Zhizheng},
+  journal = {arXiv preprint arXiv:2610.11299},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2610.11299}
+}
+```
+
 ## License
 
-Code is Apache-2.0. Vivi's VRM and the open-annie clips are CC0-1.0; HeadAudio is MIT; those licenses sit next to the assets. JEV and the speech models are called over the network and are not in this repository.
-
-If you use this in research, cite the report; `CITATION.cff` has the record.
+Code is [Apache-2.0](LICENSE). Vivi's VRM and the open-annie clips are CC0-1.0; HeadAudio is MIT; those licenses sit next to the assets. JEV and the speech models are called over the network and are not in this repository.
