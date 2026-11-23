@@ -1,0 +1,6 @@
+{
+  "skill": {
+    "instructions": "Which one skill should handle this request?",
+    "none": "No tool skill fits. Answer directly."
+  }
+}

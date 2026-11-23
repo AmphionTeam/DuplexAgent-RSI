@@ -1,0 +1,24 @@
+{
+  "model": "",
+  "generation": {
+    "temperature": 0.2,
+    "max_tokens": 1200
+  },
+  "timeout_ms": 120000,
+  "stream_partials": false,
+  "max_skills": 4,
+  "context": {
+    "recent_turns": 6,
+    "include_settled_asr": true,
+    "include_prior_results": true
+  },
+  "agent": {
+    "enabled": true,
+    "model": "",
+    "timeout_ms": 600000
+  },
+  "_notes": {
+    "model": "Empty: the backend's provider default (DUPLEXAGENT_BACKEND_PROVIDER / DUPLEXAGENT_BACKEND_MODEL). A genome does not pin a vendor.",
+    "agent": "enabled: worker.route may send software work to the coding agent (DUPLEXAGENT_AGENT). With no agent installed the backend answers on the text model and says it cannot change files."
+  }
+}

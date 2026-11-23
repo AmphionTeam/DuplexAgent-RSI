@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.python-version
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node (the plugin has no dependencies of its own; a local install is never committed)
+node_modules/
+package-lock.json
+tools/node/
+
+# Credentials: keys live in .env or secrets/, never in the tree
+.env
+.env.*
+!.env.example
+secrets/*
+!secrets/README.md
+*.key
+*.pem
+*.p12
+*_key.txt
+
+# Runs, traces, archives and caches written by the demo, the simulator, live runs and RSI
+runs/
+*.log
+*.jsonl.gz
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# local data: synthesized sim/RSI banks, live scenario sets, personal notes
+local/
+README_ZH.md

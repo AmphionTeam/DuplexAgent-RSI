@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+title: "DuplexAgent-RSI: Recursive Harness Improvement for Full-Duplex Voice Agent Collaboration"
+message: "If you use this software, please cite the technical report."
+type: software
+authors:
+  - family-names: Shen
+    given-names: Yingda
+  - family-names: Wang
+    given-names: Yuxiang
+  - family-names: Feng
+    given-names: Kunyu
+  - family-names: Ni
+    given-names: Qinke
+  - family-names: Li
+    given-names: Jiaqi
+  - family-names: Hsu
+    given-names: Minghao
+  - family-names: Zhang
+    given-names: Junan
+  - family-names: Chen
+    given-names: Dekun
+  - family-names: Bian
+    given-names: Yutong
+  - family-names: Wu
+    given-names: Zhizheng
+identifiers:
+  - type: arxiv
+    value: "2610.11299"
+url: "https://arxiv.org/abs/2610.11299"
+license: Apache-2.0
+date-released: "2026-10-22"

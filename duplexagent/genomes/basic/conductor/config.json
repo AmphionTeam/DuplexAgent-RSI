@@ -1,0 +1,8 @@
+{
+  "speak_after_receipt": false,
+  "speak_after_delivery": false,
+  "delivery_watch_ms": 8000,
+  "nudge_channel": "inject_context",
+  "nudge_instructions": "You received the result of the task the user asked for and have not told them yet. Tell them now, in one or two sentences, in your own voice and in the user's language. Do not call a tool.",
+  "max_nudges_per_task": 1
+}

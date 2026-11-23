@@ -1,0 +1,54 @@
+{
+  "receipt_template": {
+    "status": "accepted",
+    "task_id": "{task_id}",
+    "note": "Working on it in the background. Acknowledge in one short phrase in the user's language and keep listening. Do not guess the answer."
+  },
+  "speak_hint": null,
+  "varied_acks": [
+    "On it.",
+    "Let me check that.",
+    "One moment.",
+    "Sure, working on it."
+  ],
+  "eta_s": 8,
+  "progress_after_ms": 12000,
+  "progress_every_ms": 30000,
+  "progress_template": {
+    "status": "running",
+    "task_id": "{task_id}",
+    "elapsed_s": "{elapsed_s}",
+    "note": "Still working. If the user is waiting, one short phrase in their language that it is taking a little longer. Do not guess the result."
+  },
+  "progress_update_template": {
+    "status": "running",
+    "task_id": "{task_id}",
+    "elapsed_s": "{elapsed_s}",
+    "latest_step": "{latest}",
+    "note": "Still working. latest_step is what the worker is doing right now. If the user is waiting, tell them in one short phrase in their language. Do not guess the result."
+  },
+  "progress_speak_hint": null,
+  "control_templates": {
+    "cancelled": {
+      "status": "cancelled",
+      "task_id": "{task_id}",
+      "note": "Cancelled. Tell the user briefly, in their language."
+    },
+    "nothing_to_cancel": {
+      "status": "idle",
+      "note": "There was no background task to cancel. Say so briefly, in the user's language."
+    },
+    "status": {
+      "status": "{status}",
+      "task_id": "{task_id}",
+      "objective": "{objective}",
+      "spoken_answer": "{spoken_answer}",
+      "elapsed_s": "{elapsed_s}",
+      "note": "{note} Use the user's language."
+    },
+    "no_task": {
+      "status": "idle",
+      "note": "No background task is running. Say so briefly, in the user's language."
+    }
+  }
+}

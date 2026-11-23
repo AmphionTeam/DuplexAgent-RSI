@@ -1,0 +1,6 @@
+{
+  "recent_turns": 6,
+  "settle_window_ms": 400,
+  "compaction_max_turns": 40,
+  "reset_reinject": true
+}

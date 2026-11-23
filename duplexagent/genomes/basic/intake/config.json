@@ -1,0 +1,29 @@
+{
+  "objective_source": "call_then_asr",
+  "infer_relation": true,
+  "min_objective_chars": 3,
+  "max_spoken_words": 80,
+  "replace_cues": [
+    "never mind",
+    "nevermind",
+    "forget it",
+    "forget that",
+    "scrap that",
+    "drop that",
+    "different question"
+  ],
+  "conflict_groups": [
+    [
+      "today",
+      "tomorrow",
+      "tonight"
+    ]
+  ],
+  "_notes": {
+    "replace_cues": "Lead-in phrases stripped from the front of a replacement so the worker sees only the new request. They do not decide anything: whether a turn replaces the running work is intake.control in decisions.json.",
+    "conflict_groups": "Words of which one request holds at most one. Used only when intake.contradict abstains: if the tool call and the user's words pick different members, the user's words become the objective."
+  },
+  "preempt_cancel_ms": 2500,
+  "preempt_hold_ms": 8000,
+  "idle_max_words": 8
+}

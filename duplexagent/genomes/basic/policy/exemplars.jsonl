@@ -1,0 +1,10 @@
+{"user": "Hey, good morning!", "path": "direct"}
+{"user": "Thanks, that was helpful.", "path": "direct"}
+{"user": "Can you speak a bit slower?", "path": "direct"}
+{"user": "What is the capital of France?", "path": "direct"}
+{"user": "What is 17 times 23 plus 89?", "path": "delegate", "tool": "spawn_task", "objective": "What is 17 times 23 plus 89?"}
+{"user": "What's the weather in Shenzhen tomorrow?", "path": "delegate", "tool": "spawn_task", "objective": "What's the weather in Shenzhen tomorrow?"}
+{"user": "Build me a small web page that shows a countdown to New Year.", "path": "delegate", "tool": "spawn_task", "objective": "Build me a small web page that shows a countdown to New Year."}
+{"user": "Actually make that three people, not two.", "path": "delegate", "tool": "refine_task", "objective": "three people, not two"}
+{"user": "Forget the weather, what's the time in Tokyo?", "path": "delegate", "tool": "replace_task", "objective": "What is the time in Tokyo?"}
+{"user": "Never mind, forget it.", "path": "delegate", "tool": "cancel_task", "objective": ""}

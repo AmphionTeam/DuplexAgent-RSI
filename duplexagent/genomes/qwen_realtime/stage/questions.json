@@ -1,0 +1,103 @@
+{
+  "listen": {
+    "face": {
+      "type": "choice",
+      "instructions": "Which face would she show while listening, reacting to the user's feeling right now? A greeting is happy. A question is curious, even if it starts with hello. Feeling better after being upset is relieved. Bad news about the user is concerned, not her own sadness. Not a mouth shape.",
+      "criteria": {
+        "neutral": "no particular feeling; calm attention",
+        "happy": "warm pleasure, friendly greeting, liking what was said",
+        "joyful": "big delight, celebration, great news",
+        "amused": "finding something funny or cheeky; laughing at a joke",
+        "relieved": "a worry just went away; things turned out fine",
+        "proud": "pleased with an achievement, confident self-presentation",
+        "tender": "affection, gentle care, comforting someone",
+        "playful": "teasing, mischief, light banter, joking refusal",
+        "sad": "own sadness, loss, disappointment",
+        "concerned": "worry for the other person; hearing about their trouble",
+        "hurt": "feelings hurt by something said to her",
+        "angry": "real anger at an insult or injustice",
+        "annoyed": "mild irritation, exasperation, sulking",
+        "skeptical": "doubt, suspicion that a claim is wrong",
+        "surprised": "sudden unexpected news or being interrupted",
+        "shocked": "stunned by alarming news",
+        "afraid": "fear, feeling threatened or scared",
+        "curious": "interest in a question, wanting to know more",
+        "thinking": "working something out, explaining how something works",
+        "embarrassed": "bashful, flattered, caught out, or apologizing for being unable to help",
+        "sleepy": "tired, drowsy, winding down",
+        "bored": "uninterested, waiting"
+      }
+    }
+  },
+  "speak": {
+    "face": {
+      "type": "choice",
+      "instructions": "Which face fits the feeling of the words she is saying? A greeting is happy, even when the same sentence also asks what to talk about. Curious is for puzzling over the user's question, not for a friendly opener. An apology or being unable to help is tender or embarrassed, not thinking. Correcting a false claim can be skeptical.",
+      "criteria": {
+        "neutral": "no particular feeling; calm attention",
+        "happy": "warm pleasure, friendly greeting, liking what was said",
+        "joyful": "big delight, celebration, great news",
+        "amused": "finding something funny or cheeky; laughing at a joke",
+        "relieved": "a worry just went away; things turned out fine",
+        "proud": "pleased with an achievement, confident self-presentation",
+        "tender": "affection, gentle care, comforting someone",
+        "playful": "teasing, mischief, light banter, joking refusal",
+        "sad": "own sadness, loss, disappointment",
+        "concerned": "worry for the other person; hearing about their trouble",
+        "hurt": "feelings hurt by something said to her",
+        "angry": "real anger at an insult or injustice",
+        "annoyed": "mild irritation, exasperation, sulking",
+        "skeptical": "doubt, suspicion that a claim is wrong",
+        "surprised": "sudden unexpected news or being interrupted",
+        "shocked": "stunned by alarming news",
+        "afraid": "fear, feeling threatened or scared",
+        "curious": "interest in a question, wanting to know more",
+        "thinking": "working something out, explaining how something works",
+        "embarrassed": "bashful, flattered, caught out, or apologizing for being unable to help",
+        "sleepy": "tired, drowsy, winding down",
+        "bored": "uninterested, waiting"
+      }
+    },
+    "what": {
+      "type": "choice",
+      "instructions": "Which one body clip is a gesture she is making as she says this? Prefer none for an ordinary sentence. Use wave when she greets, even if she then asks a question. Use think only when she is explaining how something works, not when she is apologizing or saying she cannot do something. Use bow for thanks or an apology. Do not pick a clip merely because she is refusing.",
+      "criteria": {
+        "none": "no clip fits, or she isn't acting",
+        "wave": "greeting hello or goodbye with a raised hand",
+        "excited_bounce": "hyped, can't contain excitement, 'yes!'",
+        "clap": "applause, great news, celebrating what someone said",
+        "sad_slump": "deflated by bad news, grief, feeling low",
+        "shrug": "not knowing, 'who knows', playful 'oh well'",
+        "think": "pondering, working out an answer, explaining how something works",
+        "laugh": "laughing out loud at something funny",
+        "surprised_recoil": "startled, taken aback, interrupted",
+        "bow": "polite bow, thank you, apology",
+        "point_self": "talking about herself, 'me?'"
+      }
+    },
+    "reaction": {
+      "type": "choice",
+      "instructions": "What reaction is she showing toward the user? Prefer none. disagree or scoff only when she rejects the user's claim. An apology or 'I cannot' is not disagree. empathize when the user is hurting. celebrate when sharing their good news.",
+      "criteria": {
+        "agree": "nodding along, she agrees with or accepts what the other person said",
+        "disagree": "shaking her head because she rejects the user's claim. An apology or being unable to help is not this",
+        "empathize": "softening toward the other person because they are hurting",
+        "celebrate": "sharing the other person's good news or joy",
+        "recoil": "taken aback, startled, or cut off mid-sentence",
+        "ponder": "considering a question before answering",
+        "bashful": "flattered or embarrassed about herself",
+        "scoff": "dismissing something as silly or unlikely",
+        "none": "no distinct body-language reaction"
+      }
+    },
+    "energy": {
+      "type": "choice",
+      "instructions": "How energetic is this sentence? gentle if she is apologizing, comforting, or being careful. high only if she is delighted or excited.",
+      "criteria": {
+        "gentle": "soft, subdued, sad or tender",
+        "moderate": "normal conversation",
+        "high": "big, physical, excited"
+      }
+    }
+  }
+}

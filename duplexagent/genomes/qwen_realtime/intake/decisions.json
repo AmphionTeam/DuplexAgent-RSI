@@ -1,0 +1,71 @@
+{
+  "control": {
+    "type": "choice",
+    "instructions": "What does the user's latest turn do to the work already running? Running work lists each task; a task in a work-agent window starts with [window N (topic)]. Several tasks may run at once, one per window, and a turn about one window leaves the others alone. The text is speech recognition: it may contain a wrong word, a repeated word, or a filler. Judge what was asked; a misheard word is not a new subject. A plain request that does not reject the running work leaves it alone.",
+    "criteria": {
+      "aside": "Small talk, thanks, a side question, or a request that does not reject the running work: new work, work for another window or a new window, or more work for a window that finished. Telling the assistant to wait, or talking to someone else, leaves the work alone.",
+      "status": "Asks how the work is going, whether it is done, which window is doing what, or where the result is. Also a complaint or question that the wrong thing is being worked on, such as 'why is it the snake game again?'. Changes and stops nothing.",
+      "refine": "Changes or adds a detail to a running task and still wants the same outcome: the city, the day, a number, a colour, a feature of the same game. A different city of the same weather request is not a new task.",
+      "replace": "Rejects a running task outright and asks for different work instead, in the same turn: 'forget the snake game, make Tetris'. Asking for something in another window, or adding to a window, is not replace. Stopping without asking for something else is not replace.",
+      "cancel": "Stops running work and asks for nothing else. Naming which task or window to stop is still cancel."
+    },
+    "state": "Running work:\n{running}\n\nUser just said:\n{user}",
+    "examples": [
+      {
+        "state": "Running work:\n- [window 1 (贪吃蛇游戏)] 做一个贪吃蛇游戏\n\nUser just said:\n在2048那个窗口里加一个俄罗斯方块",
+        "answer": "aside"
+      },
+      {
+        "state": "Running work:\n- [window 2 (俄罗斯方块)] 做俄罗斯方块\n\nUser just said:\n怎么又是贪吃蛇了？",
+        "answer": "status"
+      },
+      {
+        "state": "Running work:\n- [window 1 (snake game)] build a snake game\n\nUser just said:\nforget the snake, build Tetris instead",
+        "answer": "replace"
+      }
+    ]
+  },
+  "contradict": {
+    "type": "noul",
+    "instructions": "Does the tool call name a different subject, place, city, day, or game than the user just said? A shorter wording of the same request is not a contradiction. A call that drops the correction the user just spoke, or names a different game or city, is a contradiction."
+  },
+  "kind": {
+    "type": "choice",
+    "instructions": "What kind of work is this request?",
+    "criteria": {
+      "compute": "Arithmetic or a calculation.",
+      "research": "Weather, news, a web lookup, a price, or anything that needs fresh information.",
+      "action": "Build or change a page, a game, a program, or take an action such as booking or sending.",
+      "answer": "A question the assistant can answer with no tool and no long task."
+    }
+  },
+  "named": {
+    "instructions": "Which running task is the user talking about? Each task starts with [window N (topic)] when it runs in a window: a window number or topic the user says picks that task. Pick latest when the user names no task or window, as in 'cancel that' or 'how is it going'.",
+    "latest": "The user did not name a particular task."
+  },
+  "targets": {
+    "instructions": "Is the user talking about this task? True when they name its window number, its topic, or its subject. False when they name a different window, game or subject. A bare 'cancel that' does not name a task."
+  },
+  "preempt": {
+    "type": "choice",
+    "state": "Running work:\n{running}\n\nUser just said:\n{user}",
+    "instructions": "The user spoke while work is running, before any tool call. What does this turn do to that work? Running work lists each task; a task in a work-agent window starts with [window N (topic)]. Several tasks may run at once, one per window, and a turn about one window leaves the others alone. The text is speech recognition: it may contain a wrong word or a filler; a misheard word is not a new subject.",
+    "criteria": {
+      "aside": "Small talk, thanks, a side question, or a request that does not reject the running work: new work, work for another window or a new window, or more work for a window that finished.",
+      "status": "Asks how the work is going, whether it is done, which window is doing what, or where the result is; or complains that the wrong thing is being worked on. Changes and stops nothing.",
+      "refine": "Changes or adds a detail to a running task and still wants the same outcome.",
+      "replace": "Rejects a running task outright and asks for different work instead, in the same turn. Asking for something in another window, or adding to a window, is not replace.",
+      "cancel": "Stops running work and asks for nothing else. Naming which task or window to stop is still cancel."
+    },
+    "examples": [
+      {
+        "state": "Running work:\n- [window 1 (贪吃蛇游戏)] 做一个贪吃蛇游戏\n\nUser just said:\n在2048那个窗口里加一个俄罗斯方块",
+        "answer": "aside"
+      },
+      {
+        "state": "Running work:\n- [window 2 (俄罗斯方块)] 做俄罗斯方块\n\nUser just said:\n怎么又是贪吃蛇了？",
+        "answer": "status"
+      }
+    ]
+  }
+}

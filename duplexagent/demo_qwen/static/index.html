@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DuplexAgent</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23182016'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%238fd18a'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="/static/app.css?v=20261012i" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-dot"></span>
+    <span class="brand-copy">
+      <span class="brand-name">DuplexAgent</span>
+      <span class="brand-sub">full-duplex voice agent</span>
+    </span>
+  </div>
+  <div class="stack">
+    <span class="chip chip-fe" title="Full-duplex interaction model. It listens and speaks on the live channel."><i></i><span class="chip-text"><span class="chip-name">Interaction model</span><span class="chip-note">Qwen-Realtime</span></span></span>
+    <span class="chip-arrow">·</span>
+    <span class="chip chip-hx" title="DuplexAgent harness: Policy, Intake, Hold, Worker, Deliver, Memory"><i></i><span class="chip-name">DuplexAgent Harness</span></span>
+    <span class="chip-arrow">·</span>
+    <span class="chip chip-be" id="chip-pool" title="Delegation pool: a reasoning LLM and a coding agent."><i></i><span class="chip-text"><span class="chip-name">Delegation Pool</span><span class="chip-note">LLM · Coding Agent</span></span></span>
+  </div>
+  <div class="status">
+    <span id="status-pill" class="pill pill-idle"><span class="pill-dot"></span><span id="status-text">connecting</span></span>
+    <button id="refresh-btn" class="refresh-btn" type="button" title="Clear this conversation, its history, and the screen">Refresh</button>
+    <button id="mic-btn" class="mic-btn" title="Start the conversation (microphone)">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 15a4 4 0 0 0 4-4V6a4 4 0 1 0-8 0v5a4 4 0 0 0 4 4zm6-4a1 1 0 1 1 2 0 8 8 0 0 1-7 7.94V21h2a1 1 0 1 1 0 2H9a1 1 0 1 1 0-2h2v-2.06A8 8 0 0 1 4 11a1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg>
+      <span id="mic-label">Start</span>
+    </button>
+  </div>
+</header>
+
+<main class="grid">
+  <section class="panel work">
+    <div class="panel-head">
+      <span class="eyebrow">Delegated Work</span>
+      <span class="meta" id="task-meta">none yet</span>
+    </div>
+    <div class="tasks" id="tasks">
+      <div class="empty" id="tasks-empty">Ask for a fact, a calculation, the weather, the news, or an app. The interaction model delegates it here and keeps the conversation going.</div>
+    </div>
+  </section>
+
+  <section class="panel centre">
+    <div class="vivi-stage">
+      <canvas id="pet-canvas"></canvas>
+    </div>
+    <div class="vivi-status" id="vivi-status" data-pose="idle">
+      <div class="vstat"><span class="vstat-k">Pose</span><span class="vstat-v" id="orb-state">idle</span></div>
+      <div class="vstat"><span class="vstat-k">Face</span><span class="vstat-v" id="vivi-face">—</span></div>
+      <div class="vstat"><span class="vstat-k">Tone</span><span class="vstat-v" id="vivi-energy">—</span></div>
+    </div>
+    <span id="live-caption" hidden></span>
+    <div class="panel-head">
+      <span class="eyebrow">Conversation</span>
+      <span class="meta" id="conv-meta">say hello to begin</span>
+    </div>
+    <div class="messages" id="messages"></div>
+    <div class="composer">
+      <div class="suggestions" id="suggestions">
+        <button data-say="What is 17 times 23 plus 89?">17 × 23 + 89</button>
+        <button data-say="What's the weather in Shenzhen tomorrow?">Weather · Shenzhen</button>
+        <button data-say="What's in the news today about AI?">AI news today</button>
+        <button data-say="Who won the most recent Formula One race?">Search · F1</button>
+        <button data-say="Build me a Tetris game as a web page.">Build Tetris</button>
+      </div>
+      <form id="text-form" autocomplete="off">
+        <input id="text-input" placeholder="Type instead of speaking…" />
+        <button type="submit" title="Send as text">↵</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <div class="panel-head">
+      <span class="eyebrow">Coding Agent</span>
+      <span class="meta" id="app-meta">no app yet</span>
+    </div>
+    <div class="app-preview" id="app-preview">
+      <div class="app-empty" id="app-empty">
+        <div class="app-empty-icon">▦</div>
+        <div>Say <em>“build me a Tetris game”</em> and the coding agent writes it here.</div>
+      </div>
+      <iframe id="app-frame" title="app preview" sandbox="allow-scripts allow-same-origin allow-pointer-lock" hidden></iframe>
+    </div>
+    <div class="app-bar" id="app-bar" hidden>
+      <span id="app-title"></span>
+      <a id="app-open" target="_blank" rel="noopener">open ↗</a>
+      <button id="app-reload" title="Reload">↻</button>
+    </div>
+    <div class="agent-log" id="agent-log" hidden>
+      <div class="panel-head"><span class="eyebrow">Writing</span><span class="meta" id="agent-log-meta"></span></div>
+      <div class="agent-log-lines" id="agent-log-lines"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span id="foot-left">DuplexAgent · Qwen-Realtime</span>
+  <span id="foot-right"></span>
+</footer>
+
+<script src="/static/pet-vrm.js?v=20261013a"></script>
+<script src="/static/app.js?v=20261012k"></script>
+</body>
+</html>

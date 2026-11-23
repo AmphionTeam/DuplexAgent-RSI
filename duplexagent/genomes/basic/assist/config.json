@@ -1,0 +1,6 @@
+{
+  "enabled": false,
+  "_notes": {
+    "enabled": "Assist completes a delegation the frontend started and did not finish. Off by default: gpt-realtime and Qwen realtime route themselves. See docs/harness.md before turning it on."
+  }
+}

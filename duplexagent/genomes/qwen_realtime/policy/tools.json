@@ -1,0 +1,173 @@
+{
+  "schema": "duplexagent.frontend_tools.v1",
+  "tool_choice": "auto",
+  "aliases": {
+    "spawn_work": "spawn_task",
+    "spawn_thinking": "spawn_task",
+    "do_task": "spawn_task",
+    "delegate": "spawn_task"
+  },
+  "tools": [
+    {
+      "name": "spawn_task",
+      "description": "Hand a request to the back office (a reasoning model and one or more work agents in the user's own work environment). For: building or changing code, a page, a game or a project; running commands; reading project files; anything the user asks an agent to do; news, web search, prices, schedules; multi-step calculation, comparison, rewriting, longer writing. Not for small talk, a question you can answer from knowledge, or a request a listed function such as get_weather covers. Call before speaking; it returns at once, keep listening. Work for an existing window: pass that window. A new window: window \"new\".",
+      "ack_messages": [
+        "Let me handle that."
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "objective": {
+            "type": "string",
+            "description": "Copy the user's complete request here, preserving numbers, names, answer choices, and constraints exactly as spoken."
+          },
+          "window": {
+            "type": "string",
+            "description": "Optional. The task window the user means, as results and task_status name it: its number (\"window 2\" / \"窗口 2\") or its topic (\"the 2048 game\" / \"2048 那个\"). \"new\" when the user asks for a new window. Omit when the user names none; never guess one from memory."
+          },
+          "agent": {
+            "type": "string",
+            "description": "Optional. The work agent the user names, as they said it. Omit when the user names none; the system picks."
+          }
+        },
+        "required": [
+          "objective"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "replace_task",
+      "description": "The user drops one running task and asks for different work instead, in the same breath (\"never mind the snake game, make Tetris\"). Put only the new request in objective; the dropped task is stopped. Pass the window or task_id of the task being dropped when several are running. Not for extra work in another window: that is spawn_task with that window, and every other window keeps going.",
+      "ack_messages": [
+        "Okay, switching to that."
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "objective": {
+            "type": "string",
+            "description": "The new replacement request, preserving its details."
+          },
+          "task_id": {
+            "type": "string",
+            "description": "Optional. A task_id from a task_status reply, only when you are sure which task the user means; otherwise pass window, or omit."
+          },
+          "window": {
+            "type": "string",
+            "description": "Optional. The task window the user means, as results and task_status name it: its number (\"window 2\" / \"窗口 2\") or its topic (\"the 2048 game\" / \"2048 那个\"). \"new\" when the user asks for a new window. Omit when the user names none; never guess one from memory."
+          }
+        },
+        "required": [
+          "objective"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "refine_task",
+      "description": "The user changes or adds a detail to a task that is still running and wants the same outcome (\"make the snake green\"). Pass the correction; the agent continues in the same window with it. Pass the window when several tasks are running.",
+      "ack_messages": [
+        "Got it, updating that."
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "objective": {
+            "type": "string",
+            "description": "The correction or added detail as spoken."
+          },
+          "task_id": {
+            "type": "string",
+            "description": "Optional. A task_id from a task_status reply, only when you are sure which task the user means; otherwise pass window, or omit."
+          },
+          "window": {
+            "type": "string",
+            "description": "Optional. The task window the user means, as results and task_status name it: its number (\"window 2\" / \"窗口 2\") or its topic (\"the 2048 game\" / \"2048 那个\"). \"new\" when the user asks for a new window. Omit when the user names none; never guess one from memory."
+          }
+        },
+        "required": [
+          "objective"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "cancel_task",
+      "description": "The user wants a task stopped. Pass the window the user names (\"stop window 2\"); with several running and none named, ask which one instead of guessing. The window is kept; work can continue there later.",
+      "ack_messages": [
+        "Okay, cancelling that."
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "description": "Optional. A task_id from a task_status reply, only when you are sure which task the user means; otherwise pass window, or omit."
+          },
+          "window": {
+            "type": "string",
+            "description": "Optional. The task window the user means, as results and task_status name it: its number (\"window 2\" / \"窗口 2\") or its topic (\"the 2048 game\" / \"2048 那个\"). \"new\" when the user asks for a new window. Omit when the user names none; never guess one from memory."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "perform",
+      "description": "Play one body action on the on-screen avatar. Call this yourself, before you speak, when the user asks you to dance, wave, bow, clap, shrug, think, cheer, strike a pose, or laugh. Never refuse, never say you have no body, and never use spawn_task for it. Jev picks ordinary faces and small gestures; do not call this for those.",
+      "ack_messages": [
+        "Okay."
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "dance",
+              "wave",
+              "bow",
+              "clap",
+              "shrug",
+              "think",
+              "cheer",
+              "pose",
+              "laugh"
+            ],
+            "description": "dance 跳舞; wave 挥手/再见; bow 鞠躬; clap 鼓掌; shrug 耸肩; think 托腮思考; cheer 高兴地蹦一下; pose 叉腰摆个姿势; laugh 大笑."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "task_status",
+      "description": "Whenever the user asks about background work: how far along it is, whether it is done, what a window is doing or did, where the code is, which windows exist, or complains that the wrong thing is being done (\"why is it the snake game again?\"). The reply lists every task and window; never answer these from memory.",
+      "ack_messages": [
+        "Let me check."
+      ],
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "description": "Optional. A task_id from a task_status reply, only when you are sure which task the user means; otherwise pass window, or omit."
+          },
+          "window": {
+            "type": "string",
+            "description": "Optional. The task window the user means, as results and task_status name it: its number (\"window 2\" / \"窗口 2\") or its topic (\"the 2048 game\" / \"2048 那个\"). \"new\" when the user asks for a new window. Omit when the user names none; never guess one from memory."
+          },
+          "list_windows": {
+            "type": "boolean",
+            "description": "True when the user asks which windows exist."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "duplexagent"
+version = "0.2.0"
+description = "A harness between a real-time speech frontend and a backend agent, with a self-improvement loop over its own traces."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = [
+    "pydantic>=2.6",
+    "websockets>=12",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+demo = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "starlette>=0.36",
+]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+duplexagent = "duplexagent.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["duplexagent*"]
+
+[tool.setuptools.package-data]
+duplexagent = [
+    "genomes/**/*",
+    "demo_qwen/static/**/*",
+    "demo_qwen/pet_view/**/*",
+    "rsi/harness_editor/*.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"
+
+[tool.ruff]
+line-length = 200
+target-version = "py310"
+extend-exclude = ["runs", "tools", "duplexagent/demo_qwen/pet_shell"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]
+ignore = ["F401"]

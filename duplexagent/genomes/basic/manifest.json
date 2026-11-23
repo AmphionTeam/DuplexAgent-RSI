@@ -1,0 +1,115 @@
+{
+  "schema": "duplexagent.genome.v1",
+  "version": "g0",
+  "parent": null,
+  "description": "Default harness. Data surfaces only: no code overrides. Module judgments are decisions asked of a decision model (JEV) and declared in <module>/decisions.json; the fallback rules in the same file apply when the model abstains. Not tuned to one frontend.",
+  "modules": {
+    "policy": {
+      "data": [
+        "policy/instructions.md",
+        "policy/tools.json",
+        "policy/exemplars.jsonl",
+        "policy/config.json",
+        "policy/session.json"
+      ],
+      "code": [
+        "code/policy.py"
+      ],
+      "decision": "what the frontend is told: identity, the Direct/Delegate protocol, the task tools, exemplars, session parameters",
+      "code_default": "duplexagent/harness/policy.py"
+    },
+    "intake": {
+      "data": [
+        "intake/decisions.json",
+        "intake/config.json"
+      ],
+      "code": [
+        "code/intake.py"
+      ],
+      "decision": "frontend handoff signal + settled ASR -> TaskSpec or task control. decisions.json declares every judgment (state, prompt, criteria, gate, examples, fallback); config.json holds objective binding",
+      "code_default": "duplexagent/harness/intake.py"
+    },
+    "hold": {
+      "data": [
+        "hold/config.json"
+      ],
+      "code": [
+        "code/hold.py"
+      ],
+      "decision": "the receipt returned after a handoff, progress updates, replies to cancel and status",
+      "code_default": "duplexagent/harness/hold.py"
+    },
+    "worker": {
+      "data": [
+        "worker/instructions.md",
+        "worker/agent.md",
+        "worker/config.json",
+        "worker/decisions.json",
+        "worker/result_schema.json",
+        "worker/skills/*.md"
+      ],
+      "code": [
+        "code/worker.py"
+      ],
+      "decision": "what the backend sees: route (text model or coding agent), skill selection, context package, prompts, result parsing",
+      "code_default": "duplexagent/harness/worker.py"
+    },
+    "deliver": {
+      "data": [
+        "deliver/config.json"
+      ],
+      "code": [
+        "code/deliver.py"
+      ],
+      "decision": "when and how a committed result reaches the frontend",
+      "code_default": "duplexagent/harness/deliver.py"
+    },
+    "memory": {
+      "data": [
+        "memory/config.json"
+      ],
+      "code": [
+        "code/memory.py"
+      ],
+      "decision": "shared context rebuilt from the event stream: settle window, compaction, reset recovery",
+      "code_default": "duplexagent/harness/memory.py"
+    },
+    "assist": {
+      "data": [
+        "assist/config.json"
+      ],
+      "code": [
+        "code/assist.py"
+      ],
+      "decision": "add-on, off: completes a delegation the frontend started but did not finish; locked until rule ASSIST_UNLOCK",
+      "code_default": "duplexagent/harness/assist.py"
+    },
+    "conductor": {
+      "data": [
+        "conductor/config.json"
+      ],
+      "code": [
+        "code/conductor.py"
+      ],
+      "decision": "add-on: what the engine sends after a receipt, a progress update or a result, and what it does when a delivered result is never voiced",
+      "code_default": "duplexagent/harness/conductor.py"
+    }
+  },
+  "protected": [
+    "duplexagent/core/*",
+    "duplexagent/decisions/*",
+    "duplexagent/harness/base.py",
+    "duplexagent/harness/guard.py",
+    "duplexagent/harness/textutil.py",
+    "duplexagent/frontends/*",
+    "duplexagent/backends/*",
+    "duplexagent/sim/*",
+    "duplexagent/rsi/*",
+    "tests/*"
+  ],
+  "notes": {
+    "data": "paths relative to the genome root; edited in place by candidates",
+    "code": "optional drop-in override of the module class (a subclass of the module base in duplexagent/harness/base.py). This genome ships none: a candidate adds one only when no data surface can express the change",
+    "protected": "never editable by the RSI harness editor; enforced by duplexagent.rsi.patch"
+  }
+}

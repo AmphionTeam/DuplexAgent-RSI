@@ -1,0 +1,40 @@
+{
+  "model": "deepseek/deepseek-v4.1-flash",
+  "generation": {
+    "temperature": 0.2,
+    "max_tokens": 1200,
+    "reasoning": {
+      "enabled": false
+    },
+    "provider": {
+      "order": [
+        "Parasail",
+        "Fireworks",
+        "DeepInfra"
+      ],
+      "allow_fallbacks": true
+    }
+  },
+  "_notes": {
+    "model": "Default OpenRouter id deepseek/deepseek-v4.1-flash. DUPLEXAGENT_BACKEND_MODEL overrides it. The earlier measured snapshot was deepseek/deepseek-v4-flash-0731.",
+    "reasoning": "DeepSeek flash reasons by default through OpenRouter and can spend the voice budget on scratch tokens. A voice backend needs the answer; re-enable reasoning per task kind if a trace shows it pays.",
+    "provider": "Measured on a realistic tool-call round: Parasail/Fireworks/DeepInfra 1.7-2.4 s vs 3-7 s for the price-sorted default.",
+    "timeout_ms": "Coding-agent windows can work for many minutes; the worker round must outlive them (30 min)."
+  },
+  "timeout_ms": 1800000,
+  "stream_partials": false,
+  "execute_frontend_calls": true,
+  "add_uncovered_calls": true,
+  "knowledge_gate_note": true,
+  "max_skills": 4,
+  "context": {
+    "recent_turns": 6,
+    "include_settled_asr": true,
+    "include_prior_results": true
+  },
+  "agent": {
+    "model": "",
+    "timeout_ms": 1800000,
+    "enabled": true
+  }
+}

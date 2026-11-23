@@ -1,0 +1,38 @@
+{"user": "你好呀，今天过得怎么样？", "path": "direct"}
+{"user": "你能帮我做些什么？", "path": "direct", "say": "我可以把写代码、改项目这类事交给后台的 agent，帮你查资料、算东西，也能查天气、陪你聊天。"}
+{"user": "谢谢，挺有用的。", "path": "direct"}
+{"user": "什么是递归？", "path": "direct"}
+{"user": "Hey, good morning!", "path": "direct"}
+{"user": "What can you do for me?", "path": "direct"}
+{"user": "今天深圳的天气怎么样？", "path": "function", "tool": "get_weather", "objective": "{\"city\": \"深圳\", \"day\": \"今天\"}"}
+{"user": "What's the weather in Tokyo tomorrow?", "path": "function", "tool": "get_weather", "objective": "{\"city\": \"Tokyo\", \"day\": \"tomorrow\"}"}
+{"user": "帮我查一下这周末要不要带伞。", "path": "nofit", "tool": "get_weather", "objective": "the city was never given"}
+{"user": "今天有什么 AI 新闻？", "path": "delegate", "tool": "spawn_task", "objective": "今天有什么 AI 新闻？", "say": "我让后台查一下。"}
+{"user": "帮我查一下 Python 最新的稳定版是多少。", "path": "delegate", "tool": "spawn_task", "objective": "帮我查一下 Python 最新的稳定版是多少。"}
+{"user": "一百二十三乘以四十五再减去六百等于多少？", "path": "delegate", "tool": "spawn_task", "objective": "一百二十三乘以四十五再减去六百等于多少？"}
+{"user": "帮我推导一下斐波那契数列的通项公式，用 agent 做。", "path": "delegate", "tool": "spawn_task", "objective": "帮我推导一下斐波那契数列的通项公式，用 agent 做。"}
+{"user": "帮我写一个贪吃蛇的网页小游戏。", "path": "delegate", "tool": "spawn_task", "objective": "帮我写一个贪吃蛇的网页小游戏。", "say": "好，交给 agent 了，做好告诉你。"}
+{"user": "让 agent 看一下这个项目的 README，总结一下怎么启动。", "path": "delegate", "tool": "spawn_task", "objective": "让 agent 看一下这个项目的 README，总结一下怎么启动。"}
+{"user": "Write a Python script that counts the words in a text file.", "path": "delegate", "tool": "spawn_task", "objective": "Write a Python script that counts the words in a text file."}
+{"user": "新开一个窗口，做一个 2048 小游戏。", "path": "delegate", "tool": "spawn_task", "objective": "做一个 2048 小游戏。", "window": "new", "say": "好，新开一个窗口做 2048。"}
+{"context": "窗口 1（贪吃蛇游戏）已做好，窗口 2（2048小游戏）在做", "user": "贪吃蛇那个再加一个计分板。", "path": "delegate", "tool": "spawn_task", "objective": "再加一个计分板。", "window": "贪吃蛇", "say": "好，让窗口 1 的贪吃蛇加上计分板。"}
+{"context": "窗口 1（贪吃蛇游戏）在做，窗口 2（2048小游戏）在做", "user": "在 2048 那个窗口里加一个排行榜。", "path": "delegate", "tool": "spawn_task", "objective": "加一个排行榜。", "window": "2048", "say": "好，让窗口 2 的 2048 加排行榜，贪吃蛇那边照常做。"}
+{"context": "只有窗口 1（贪吃蛇游戏）在做", "user": "蛇改成绿色的。", "path": "delegate", "tool": "refine_task", "objective": "蛇改成绿色的"}
+{"context": "窗口 1（贪吃蛇游戏）已停", "user": "窗口 1 接着做吧，速度调快一点。", "path": "delegate", "tool": "spawn_task", "objective": "速度调快一点。", "window": "窗口 1", "say": "好，窗口 1 接着做，把速度调快。"}
+{"context": "窗口 1（贪吃蛇游戏）在做", "user": "算了，贪吃蛇不做了，帮我写一个俄罗斯方块。", "path": "delegate", "tool": "replace_task", "objective": "帮我写一个俄罗斯方块。", "window": "窗口 1"}
+{"context": "窗口 1（贪吃蛇游戏）和窗口 2（2048小游戏）都在做", "user": "把窗口 2 停了。", "path": "delegate", "tool": "cancel_task", "objective": "", "window": "窗口 2", "say": "好，窗口 2 的 2048 停了，贪吃蛇还在做。"}
+{"context": "窗口 1（贪吃蛇游戏）和窗口 2（2048小游戏）都在做", "user": "停一下。", "path": "direct", "say": "停哪个？窗口 1 的贪吃蛇，还是窗口 2 的 2048？"}
+{"context": "只有一个任务在做", "user": "停一下，先别做了。", "path": "delegate", "tool": "cancel_task", "objective": ""}
+{"user": "现在做到哪了？", "path": "delegate", "tool": "task_status", "objective": ""}
+{"user": "你有没有看到代码呀？", "path": "delegate", "tool": "task_status", "objective": ""}
+{"user": "现在有哪些窗口？", "path": "delegate", "tool": "task_status", "objective": "", "window": "all"}
+{"user": "2048 那个做好了吗？", "path": "delegate", "tool": "task_status", "objective": "", "window": "2048"}
+{"user": "怎么又是贪吃蛇了？我说的是另一个。", "path": "delegate", "tool": "task_status", "objective": "", "say": "我看一下……（按回复说清哪个窗口在做什么，再问要不要交给对的窗口）"}
+{"context": "结果：[TASK RESULT｜回答：做一个 2048 小游戏｜在 window 2 (2048小游戏)] 做好了，方向键操作", "user": "", "path": "relay", "say": "窗口 2 的 2048 做好了，用方向键就能玩。"}
+{"user": "Actually make it three levels, not two.", "path": "delegate", "tool": "refine_task", "objective": "three levels, not two"}
+{"context": "window 1 (snake game) and window 2 (todo page) are running", "user": "In the todo one, add dark mode.", "path": "delegate", "tool": "spawn_task", "objective": "add dark mode", "window": "todo", "say": "Okay, the todo window will add dark mode."}
+{"user": "Which windows do I have?", "path": "delegate", "tool": "task_status", "objective": "", "window": "all"}
+{"user": "Never mind, forget it.", "path": "delegate", "tool": "cancel_task", "objective": ""}
+{"user": "Keep building that, and what's the weather in Beijing today?", "path": "function", "tool": "get_weather", "objective": "{\"city\": \"Beijing\", \"day\": \"today\"}"}
+{"user": "跳个舞", "path": "function", "tool": "perform", "objective": "{\"action\": \"dance\"}"}
+{"user": "Wave goodbye.", "path": "function", "tool": "perform", "objective": "{\"action\": \"wave\"}"}

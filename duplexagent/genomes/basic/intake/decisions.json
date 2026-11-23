@@ -1,0 +1,100 @@
+{
+  "schema": "duplexagent.decisions.v1",
+  "_about": "Every judgment Intake makes is one entry here. state = what the decision model is shown (a template over the fields Intake supplies), instructions = the prompt, criteria = the answers it may choose, examples = worked cases appended to the prompt, min_confidence / margin = the gate, fallback = rules used when the model abstains or is unreachable. See docs/decisions.md.",
+  "decisions": {
+    "control": {
+      "type": "choice",
+      "state": "{user}",
+      "instructions": "What should happen to work that is already running? The text is speech recognition. It may contain a wrong word, a repeated word, or a filler such as um or uh. Judge what was asked. Do not treat a misheard word as a new subject. A change of place, day, number or wording keeps the same task. A plain request that does not reject the running work leaves it alone.",
+      "criteria": {
+        "aside": "Small talk, thanks, a side question, or a plain new request that does not reject or correct the running work. Telling the agent to wait, or that you are talking to someone else, leaves the running work alone.",
+        "status": "Asks how the running work is going or whether it is done, and does not change or stop it.",
+        "refine": "Keeps the same task and changes a detail: the place, the day, a number, or the wording.",
+        "replace": "Drops the running work and asks for different work. Stopping without asking for something else is not replace.",
+        "cancel": "Stops the running work and does not ask for something else. Naming which task to stop is still cancel."
+      },
+      "min_confidence": 0.4,
+      "examples": [],
+      "fallback": {
+        "rules": [
+          {"answer": "cancel", "contains": ["stop", "cancel", "don't need", "do not need", "forget it", "never mind", "leave it", "drop it"], "max_words": 10, "excludes": ["?"], "note": "a short utterance carrying a stop phrase and no question"},
+          {"answer": "replace", "regex": ["^.{0,32}\\b(?:never mind|nevermind|forget it|forget that|scrap that|drop that|different question)\\b"], "note": "a dismissal near the front, followed by more words"},
+          {"answer": "refine", "starts_with": ["actually", "no,", "instead", "make it", "change that", "wait,", "not that", "i meant", "sorry,"]},
+          {"answer": "status", "regex": ["\\b(?:how(?:'s| is) (?:it|that) (?:going|coming)|any (?:update|news|progress)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b"], "max_words": 9, "note": "a status question sent through the wrong tool"}
+        ],
+        "default": null
+      }
+    },
+    "idle": {
+      "type": "choice",
+      "state": "{user}",
+      "_about": "Asked only when nothing is running and the call's objective is short (intake/config.json: idle_max_words). Some frontends send 'never mind' or 'any update?' through spawn_task after the work is already over; this keeps such a remark from becoming a task.",
+      "instructions": "Nothing is running right now. The text is speech recognition and may contain a wrong word. Is it a request for new work, or only a remark about work that is already finished or stopped?",
+      "criteria": {
+        "request": "Asks for something: a question, a lookup, a calculation, an action. Any request, however short.",
+        "cancel": "Only dismisses or stops earlier work and asks for nothing new.",
+        "status": "Only asks how earlier work is going or whether it is done."
+      },
+      "min_confidence": 0.5,
+      "fallback": {
+        "rules": [
+          {"answer": "cancel", "regex": ["^(?:(?:oh|okay|ok|wait|actually|no|nope|sorry),?\\s+)*(?:please |can you |could you |just )?(?:cancel|stop|never ?mind|forget (?:it|that|about it)|drop it|leave it|scrap that|i don't need|i do not need)\\b[^?]*$"], "max_words": 9, "note": "a short dismissal and nothing else"},
+          {"answer": "status", "regex": ["\\b(?:how(?:'s| is) (?:it|that) (?:going|coming)|any (?:update|news|progress)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b"], "max_words": 9}
+        ],
+        "default": "request"
+      }
+    },
+    "preempt": {
+      "extends": "control",
+      "_about": "Same question, asked the moment a user turn settles while work runs and before any tool call arrives. A positive answer only holds the old result back; the task changes when the frontend's own call comes. Its fallback is stricter than control's: a leading 'wait' or 'actually' alone is not a correction.",
+      "fallback": {
+        "rules": [
+          {"answer": "status", "regex": ["\\b(how(?:'s| is) (?:it|the|that)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b"]},
+          {"answer": "replace", "regex": ["\\b(?:forget that|forget it|never mind|nevermind|scrap that|drop that)\\b[,.!;]?\\s+(?!(?:and |just |please )*(?:cancel|stop|drop|leave|forget)\\b).{8,}"], "note": "a dismissal followed by a different request; a dismissal followed by another stop word is a cancel"},
+          {"answer": "cancel", "regex": ["^(?:(?:oh|okay|ok|wait|actually|no|nope),?\\s+)*(?:please |can you |could you |just )?(?:cancel|stop|never mind|forget it|drop it|leave it|i don't need|i do not need)\\b"], "max_words": 16, "excludes": ["?"]},
+          {"answer": "refine", "regex": ["\\b(?:don'?t want|do not want|not that|i meant|change that|make it)\\b|^(?:no+\\b|instead\\b)"]}
+        ],
+        "default": null
+      }
+    },
+    "contradict": {
+      "type": "noul",
+      "state": "Tool call objective:\n{call}\n\nUser just said:\n{user}",
+      "instructions": "Does the tool call name a different subject, place, day, or number than the user just said? A shorter wording of the same request is not a contradiction. A call that drops the correction the user just spoke is a contradiction.",
+      "margin": 0.3,
+      "fallback": {"rules": [], "default": null}
+    },
+    "kind": {
+      "type": "choice",
+      "state": "{objective}",
+      "instructions": "What kind of work is this request?",
+      "criteria": {
+        "compute": "Arithmetic or a calculation.",
+        "research": "Weather, news, a web lookup, a price, or anything that needs fresh information.",
+        "action": "Build or change a page, a game, a program or files, or take an action such as booking or sending.",
+        "answer": "A question the assistant can answer with no tool and no long task."
+      },
+      "fallback": {
+        "rules": [
+          {"answer": "compute", "contains": ["calculate", "compute", "how much is", "times", "plus", "minus", "divided", "percent", "square root", "sum of"]},
+          {"answer": "research", "contains": ["search", "look up", "latest", "news", "weather", "price", "today", "current", "who won", "forecast"]},
+          {"answer": "action", "contains": ["send", "book", "schedule", "set a", "remind", "order", "turn on", "turn off", "call ", "email", "reserve", "build", "write a", "create a", "fix the", "refactor", "implement"]}
+        ],
+        "default": "answer"
+      }
+    },
+    "named": {
+      "type": "choice",
+      "state": "{user}",
+      "instructions": "Which running task is the user talking about? Pick latest when the user does not name a task, as in 'cancel that' or 'how is it going'.",
+      "criteria": {"latest": "The user did not name a particular task."},
+      "fallback": {"rules": [], "default": null}
+    },
+    "targets": {
+      "type": "noul",
+      "state": "User said:\n{user}\n\nTask:\n{task}",
+      "instructions": "Is the user talking about this task? True when they name its subject. False when they name a different subject. A bare 'cancel that' does not name a task.",
+      "fallback": {"rules": [], "default": null}
+    }
+  }
+}

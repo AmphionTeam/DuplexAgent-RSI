@@ -1,0 +1,10 @@
+Vivi (model.vrm)
+
+Author: VRoid Project (pixiv Inc.)
+License: CC0-1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Pixiv lists AvatarSample_E (formerly "Vivi") as a CC0 sample model.
+Embedded VRM meta licenseName is CC0.
+Source mirror: https://github.com/madjin/vrm-samples
+sha256: eaf902e041a7a810f1423599ae75682f61184ab6ef0206da9a8ed9caa8ec3a9d

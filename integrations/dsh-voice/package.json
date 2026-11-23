@@ -1,0 +1,19 @@
+{
+  "name": "@local/duplexagent-dsh-voice",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "DuplexAgent voice inside DeepSeek Harness: spoken tasks become DSH conversations, with progress, corrections, cancel and results back in voice.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "files": ["index.js", "client.js", "cordis.patch.yml"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

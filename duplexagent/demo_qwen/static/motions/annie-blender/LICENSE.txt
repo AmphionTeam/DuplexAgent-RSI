@@ -1,0 +1,8 @@
+annie-blender motion pack
+
+License: CC0-1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Hand-keyed body clips from https://github.com/rehan-remade/open-annie
+(assets/clips/annie-blender). Quaternions are in VRM normalized bone space.
+The pack was posed on a different avatar; it is played here on Vivi.

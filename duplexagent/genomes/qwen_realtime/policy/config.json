@@ -1,0 +1,7 @@
+{
+  "n_exemplars": 30,
+  "text_marker": {
+    "open": "<delegate>",
+    "close": "</delegate>"
+  }
+}

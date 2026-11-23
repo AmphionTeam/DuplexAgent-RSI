@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "required": ["spoken_answer"],
+  "properties": {
+    "spoken_answer": {
+      "type": "string",
+      "description": "What the voice assistant should say. One to three sentences, conclusion first, no markdown."
+    },
+    "summary": {
+      "type": "string",
+      "description": "One-line summary for the conversation log."
+    },
+    "reasoning": {
+      "type": "string",
+      "description": "Brief reasoning, not spoken."
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "sources": {
+      "type": "array",
+      "items": {"type": "string"}
+    }
+  }
+}

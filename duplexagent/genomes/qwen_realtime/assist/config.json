@@ -1,0 +1,38 @@
+{
+  "enabled": false,
+  "lock": "Assist off. This frontend routes itself; a promise-guard with min_objective_words=1 invented spawn_task on Direct turns (wrong task, extra worker latency).",
+  "decoder_trigger": {
+    "enabled": true,
+    "cues": [
+      "\\b(?:news|headlines?|current events|breaking|weather|forecast|air quality|stock|exchange rate|currency|price of|how much (?:is|does|are))\\b",
+      "\\b(?:look ?up|search|find (?:me|out)?|fetch|retriev\\w*|track|check (?:the|my|if|whether)|details about|statistics)\\b",
+      "\\b(?:book|reserve|order|schedule|set (?:a|an|the)? ?(?:reminder|alarm|timer)|remind me|send (?:a|an)? ?(?:message|email|text)|call|navigate|directions?|driving time|translate|convert|conversion)\\b",
+      "\\b(?:flights?|hotels?|apartments?|rental|products?|orders?|cart|buy|mortgage|autopay|license)\\b",
+      "\\b(?:calculate|calculation|compute|percent|percentage|equation|formula|plus|minus|times|divided|multiplied|square root|squared|cubed|total|sum of|average|median|probability|how many)\\b",
+      "\\b(?:multiple choice|which of the following|which of these|select one|choose (?:a|b|c|d)|answer to the above|option [abcd])\\b",
+      "\\b(?:compare|comparison|predict\\w*|regression|plan (?:a|an|my)|itinerary|recipe|ingredients?|servings?)\\b"
+    ],
+    "negative_cues": [
+      "^(?:hi|hello|hey|thanks?|thank you|okay|ok|yes|no|bye|goodbye)\\b"
+    ],
+    "option_letters": 2,
+    "min_words": 3
+  },
+  "complete_partial_calls": true,
+  "partial_timeout_ms": 2500,
+  "promise_guard": true,
+  "promise_patterns": [
+    "\\b(?:let me|i(?:'ll| will|'m going to| am going to)) (?:just |go |quickly )?(?:check|look|find|calculate|compute|get|book|search|schedule|set|handle|work on|take care of|figure)\\b",
+    "\\bi can (?:check|look (?:that|it|this) up|find|handle|book) (?:that|it|this|those)\\b",
+    "\\b(?:one moment|give me a (?:second|moment|sec)|hold on|bear with me|looking (?:that|it|this) up|checking (?:that|it|this|now))\\b",
+    "(?:我来|让我|我去|我帮你|我给你)(?:查|看|算|找|搜|想|处理|办|弄)",
+    "(?:稍等|等一下|等我|马上|这就)(?:一下)?(?:查|看|算|找|搜|处理|来)?"
+  ],
+  "promise_window_ms": 12000,
+  "min_objective_words": 1,
+  "max_assists_per_user_turn": 1,
+  "handoff_tool": "spawn_task",
+  "_notes": {
+    "min_objective_words": "1 for zh: a Chinese settled turn has no spaces, so the word count is always 1. Intake still applies min_objective_chars."
+  }
+}

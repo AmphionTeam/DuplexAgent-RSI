@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DuplexAgent</title>
+<link rel="stylesheet" href="/static/pet.css?v=20261010z" />
+</head>
+<body>
+<div class="stage">
+  <div class="pet-controls">
+    <button id="pet-mic" type="button">Mic</button>
+    <button id="pet-close" type="button">Close</button>
+  </div>
+  <div id="pet-drag">
+    <canvas id="pet-canvas"></canvas>
+  </div>
+  <div class="pet-meta">
+    <span class="pet-cue" id="pet-cue">idle</span>
+    <div class="pet-line" id="pet-line">Click the mic, then talk. Drag the character anywhere.</div>
+  </div>
+</div>
+<script src="/static/pet-vrm.js?v=20261013a"></script>
+<script src="/static/pet-client.js?v=20261012f"></script>
+</body>
+</html>

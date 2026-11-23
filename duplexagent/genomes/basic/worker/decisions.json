@@ -1,0 +1,59 @@
+{
+  "schema": "duplexagent.decisions.v1",
+  "decisions": {
+    "route": {
+      "type": "choice",
+      "state": "{objective}",
+      "instructions": "Who should do this work? The text is speech recognition and may contain a wrong word. Judge the work that is asked for, not single words.",
+      "criteria": {
+        "llm": "A question, a lookup, a calculation, a comparison, a summary or a short piece of writing. Nothing is created or changed on disk. Asking what code does, or how to write something, is still this.",
+        "agent": "Software work that changes files or runs programs: build, write, change, fix, refactor, test or run a program, a page, a game, a script or a project."
+      },
+      "min_confidence": 0.45,
+      "examples": [
+        {"state": "build me a tetris game as a web page", "answer": "agent"},
+        {"state": "fix the failing test in the repo", "answer": "agent"},
+        {"state": "what is the weather in Shenzhen tomorrow", "answer": "llm"},
+        {"state": "what is 17 times 23 plus 89", "answer": "llm"}
+      ],
+      "fallback": {
+        "rules": [
+          {"answer": "agent", "regex": ["\\b(?:build|create|make|write|implement|code|develop)\\b.{0,40}\\b(?:app|game|page|website|web ?site|program|script|tool|project|function|component|server|cli|api)\\b"]},
+          {"answer": "agent", "regex": ["\\b(?:fix|debug|refactor|run|rerun|add|update|change)\\b.{0,40}\\b(?:bug|tests?|code|repo|repository|build|script|function|file|files|page|app|game)\\b"]},
+          {"answer": "agent", "contains": ["做一个", "写一个", "开发", "编写", "网页", "网站", "小游戏", "程序", "脚本", "代码", "修复", "重构"]}
+        ],
+        "default": "llm"
+      }
+    },
+    "window": {
+      "type": "choice",
+      "state": "Request:\n{objective}\n\nOpen coding-agent window:\n{window}",
+      "instructions": "The user talks to a coding agent by voice. Does this request continue the work in the open window? The text is speech recognition and may contain a wrong word.",
+      "criteria": {
+        "continue": "It changes, extends, fixes, runs, checks or asks about what that window built or is working on, even without naming it: 'make it red', 'add a pause button', 'run the tests again', 'did it finish'.",
+        "new": "A different project or file set, or a question, lookup or chat that needs no coding agent: 'what is the weather', 'start a new project', 'write another, separate tool'."
+      },
+      "min_confidence": 0.5,
+      "examples": [
+        {"state": "Request:\nadd a pause button\n\nOpen coding-agent window:\nwindow 1: write a snake game as a web page (idle 2 min)", "answer": "continue"},
+        {"state": "Request:\n把蛇的颜色改成红色\n\nOpen coding-agent window:\nwindow 1: 写一个贪吃蛇网页游戏 (idle 1 min)", "answer": "continue"},
+        {"state": "Request:\nwhat is the weather in Beijing tomorrow\n\nOpen coding-agent window:\nwindow 1: write a snake game as a web page (idle 2 min)", "answer": "new"},
+        {"state": "Request:\nstart a new project: a markdown to pdf converter\n\nOpen coding-agent window:\nwindow 1: write a snake game as a web page (idle 5 min)", "answer": "new"}
+      ],
+      "fallback": {
+        "rules": [
+          {"answer": "new", "contains": ["新项目", "新建", "新开", "另一个", "另外一个", "新窗口", "重新写一个", "new project", "new window", "another project", "separate", "from scratch"]},
+          {"answer": "continue", "contains": ["继续", "刚才", "接着", "再加", "加一个", "改成", "把它", "那个项目", "这个项目", "上面的", "跑一下测试", "continue", "the same", "keep going", "change it", "make it", "add a ", "add the ", "run the tests", "rerun"]}
+        ],
+        "default": "new"
+      }
+    },
+    "skill": {
+      "type": "choice",
+      "state": "{objective}",
+      "instructions": "Which one skill should handle this request?",
+      "criteria": {"none": "No tool skill fits. Answer directly."},
+      "fallback": {"rules": [], "default": null}
+    }
+  }
+}

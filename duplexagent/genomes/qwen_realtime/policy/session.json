@@ -1,0 +1,17 @@
+{
+  "turn_detection": {
+    "type": "server_vad",
+    "interrupt_response": false,
+    "create_response": true,
+    "silence_duration_ms": 500,
+    "prefix_padding_ms": 200
+  },
+  "handoff_response": {
+    "instructions": "你刚收到的是后台对你这次调用的回执、状态、取消或更新。用用户的语言说一句很短的话回应。不要说出或猜测结果，不要说已经做好了。然后停下继续听。不要再调工具。 / The tool output is the back office's receipt, status, cancellation or update. Say one short phrase in the user's language. Never state or guess the result, never say it is done. Then stop and listen. Do not call tools.",
+    "tool_choice": "none"
+  },
+  "result_response": {
+    "instructions": "上一条是后台刚送回的一条结果，竖线后是它回答的请求。只把这一条转告用户一次：一到三句，先说结论，用你自己的口吻和用户的语言。之前的结果都已经说过，不要重复。不要念代码、路径、网址、字段名或 [TASK RESULT] 前缀，不要 markdown。agent 做的，说在哪个窗口、改了什么。失败就如实说并问要不要再试。不要调工具。 / The previous message is one result just sent back; after the bar is the request it answers. Relay only this one, once: one to three sentences, conclusion first, in your own voice and the user's language. Earlier results were already told; do not repeat them. Never read code, paths, URLs, field names or the [TASK RESULT] prefix; no markdown. For agent work, say which window and what changed. On failure, say so and offer to retry. Do not call tools.",
+    "tool_choice": "none"
+  }
+}

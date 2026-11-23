@@ -1,0 +1,14 @@
+{
+  "speak_after_receipt": false,
+  "speak_after_delivery": false,
+  "delivery_watch_ms": 8000,
+  "nudge_channel": "inject_context",
+  "nudge_instructions": "你已经收到用户要的任务结果，但还没告诉他们。现在用你自己的口吻、用用户的语言说一两句，保留结果的第一句。不要调工具。 / You received the result and have not told the user yet. Tell them now, one or two sentences, in your own voice and in the user's language, keeping the result's first sentence. Do not call tools.",
+  "max_nudges_per_task": 1,
+  "mcq_completion": true,
+  "mcq_completion_window_ms": 45000,
+  "mcq_option_letters": 3,
+  "mcq_letter_check": true,
+  "mcq_letter_window_ms": 60000,
+  "mcq_letter_min_words": 6
+}

@@ -1,0 +1,117 @@
+{
+  "schema": "duplexagent.genome.v1",
+  "version": "qwen-realtime-v1",
+  "parent": "basic",
+  "description": "Genome adapted to Qwen Realtime (DashScope): bilingual (zh/en) policy, front-desk voice persona, software work routed to coding-agent windows, and code surfaces refined by RSI rounds against the live model. JEV reads policy/instructions.md and the state questions in intake/decisions.json, worker/decisions.json and stage/questions.json; cue lists in intake/config.json are only the fallback when JEV abstains.",
+  "modules": {
+    "policy": {
+      "data": [
+        "policy/instructions.md",
+        "policy/tools.json",
+        "policy/exemplars.jsonl",
+        "policy/config.json",
+        "policy/session.json"
+      ],
+      "code": [
+        "code/policy.py"
+      ],
+      "decision": "what the frontend is told (identity, Direct/Delegate protocol, tool schema, exemplars)",
+      "code_default": "duplexagent/harness/policy.py"
+    },
+    "intake": {
+      "data": [
+        "intake/decisions.json"
+      ],
+      "code": [
+        "code/intake.py"
+      ],
+      "decision": "raw handoff signal + settled ASR -> TaskSpec / task control. decisions.json is the question JEV answers. intake/config.json cue lists are not a declared surface",
+      "code_default": "duplexagent/harness/intake.py"
+    },
+    "hold": {
+      "data": [
+        "hold/config.json"
+      ],
+      "code": [
+        "code/hold.py"
+      ],
+      "decision": "receipt returned after handoff; progress updates; control replies",
+      "code_default": "duplexagent/harness/hold.py"
+    },
+    "worker": {
+      "data": [
+        "worker/instructions.md",
+        "worker/config.json",
+        "worker/decisions.json",
+        "worker/result_schema.json",
+        "worker/skills/*.md"
+      ],
+      "code": [
+        "code/worker.py"
+      ],
+      "decision": "context package, backend prompt, tool selection, result parsing. decisions.json is the StartLux-Decision wording for which skill to use",
+      "code_default": "duplexagent/harness/worker.py"
+    },
+    "deliver": {
+      "data": [
+        "deliver/config.json"
+      ],
+      "code": [
+        "code/deliver.py"
+      ],
+      "decision": "timing, rendering and channel of result delivery",
+      "code_default": "duplexagent/harness/deliver.py"
+    },
+    "memory": {
+      "data": [
+        "memory/config.json"
+      ],
+      "code": [
+        "code/memory.py"
+      ],
+      "decision": "shared context reconstruction, settle window, compaction, reset recovery",
+      "code_default": "duplexagent/harness/memory.py"
+    },
+    "assist": {
+      "data": [
+        "assist/config.json"
+      ],
+      "code": [
+        "code/assist.py"
+      ],
+      "decision": "weak help for a frontend that should delegate and does not: positive-trigger tool_choice for the frontend decoder (cue list), completion of a streamed call without .done, completion of a spoken promise with no call; locked until rule ASSIST_UNLOCK",
+      "code_default": "duplexagent/harness/assist.py"
+    },
+    "conductor": {
+      "data": [
+        "conductor/config.json",
+        "stage/questions.json"
+      ],
+      "code": [
+        "code/conductor.py"
+      ],
+      "decision": "orchestration hooks of the engine: what is sent after a receipt / progress / result, the reaction to a delivered result the frontend never voiced, a view of every frontend event; defaults = the engine's historical behaviour",
+      "code_default": "duplexagent/harness/conductor.py"
+    }
+  },
+  "protected": [
+    "duplexagent/core/*",
+    "duplexagent/harness/base.py",
+    "duplexagent/harness/guard.py",
+    "duplexagent/harness/textutil.py",
+    "duplexagent/frontends/*",
+    "duplexagent/backends/*",
+    "duplexagent/sim/*",
+    "duplexagent/rsi/*",
+    "tests/*"
+  ],
+  "notes": {
+    "data": "paths relative to the genome root; edited in place by candidates",
+    "code": "optional drop-in override of the module class (subclass of the module base in duplexagent/harness/base.py); absent = package default",
+    "protected": "never editable by the RSI proposer; enforced by rsi.patch"
+  },
+  "lineage": {
+    "from": "basic",
+    "note": "code surfaces and routing evolved by RSI on Qwen Realtime; bilingual skills and the agent-window route added by hand"
+  }
+}
