@@ -3,14 +3,18 @@
     GET  /                       the dashboard (static/index.html)
     GET  /pet                    the desktop companion page (opened by --surface pet)
     GET  /static/*               UI assets
-    GET  /api/config             what the UI shows in its header (genome, models, tools)
-    GET  /api/health             speech API reachability (a real session round trip), keys, agents
-    GET  /api/genome             the demo genome's surfaces (for the "what the harness was told" drawer)
-    WS   /ws                     one QwenDemoBridge per connection:
-                                   browser -> server: binary PCM16 16 kHz frames
+    GET  /api/config             what the UI needs: genome, models, audio rates, tools (no keys)
+    GET  /api/health             speech API reachability (a real session round trip), which keys
+                                 are present (booleans only), coding agents
+    GET  /api/genome             the genome's module files and the frontend instructions
+    WS   /ws                     one QwenDemoBridge per connection (?surface=pet: companion stage cues):
+                                   browser -> server: binary PCM16 frames at the provider's input rate
                                                       | {"type":"text","text":...} | {"type":"interrupt"}
+                                                      | {"type":"flush_playback"} | {"type":"renew"}
+                                                      | {"type":"view","mode":"pet"|...} | {"type":"avatar",...}
                                                       | {"type":"status"} | {"type":"ping","t":...}
-                                   server -> browser: binary PCM16 24 kHz (agent) | JSON events (see session.py)
+                                   server -> browser: binary PCM16 at the provider's output rate (agent)
+                                                      | JSON events (see session.py)
 
 Run:  python -m duplexagent.demo_qwen.server  (or ./scripts/run.sh)
 """
@@ -66,7 +70,7 @@ def create_app(cfg: DemoQwenConfig | None = None) -> FastAPI:
                 "genome_parent": harness.genome.manifest.get("parent", ""),
                 "genome_description": harness.genome.manifest.get("description", ""),
                 "overrides": list(harness.overrides),
-                "frontend": {"name": cfg.interaction(), "model": cfg.realtime_model, "url": cfg.speech_url(), "in_rate": cfg.browser_in_rate, "out_rate": cfg.browser_out_rate, "voice": cfg.realtime_voice or ""},
+                "frontend": {"name": cfg.interaction(), "model": cfg.realtime_model, "url": cfg.redact(cfg.speech_url()), "in_rate": cfg.browser_in_rate, "out_rate": cfg.browser_out_rate, "voice": cfg.realtime_voice or ""},
                 "backend": {"model": cfg.live.backend_model or harness.worker.cfg.get("model", ""), "base_url": cfg.live.backend_base_url},
                 "handoff_tools": sorted(pol.handoff_tool_names()),
                 "skills": [s["name"] for s in harness.worker.skills],
@@ -208,12 +212,19 @@ def create_app(cfg: DemoQwenConfig | None = None) -> FastAPI:
         try:
             await bridge.start()
         except Exception as exc:
-            log.exception("session start failed")
-            send_json({"type": "session.error", "error": f"{type(exc).__name__}: {str(exc)[:200]}", "hint": f"Is the speech API reachable at {cfg.speech_url()} and is the key valid?", "fatal": True})
+            err = cfg.redact(f"{type(exc).__name__}: {str(exc)[:200]}")
+            log.error("session start failed: %s", err)
+            if not cfg.speech_key():
+                hint = f"No {cfg.provider().label} key: {cfg.speech_key_hint()}."
+            else:
+                hint = f"Is the speech API reachable at {cfg.redact(cfg.speech_url())} and is the {cfg.provider().label} key valid?"
+            send_json({"type": "session.error", "error": err, "hint": hint, "fatal": True})
             await asyncio.sleep(0.15)
             app.state.bridges.pop(key, None)
             sender_task.cancel()
-            await ws.close()
+            await bridge.close()
+            if ws.client_state == WebSocketState.CONNECTED:
+                await ws.close()
             return
         try:
             while True:
@@ -263,9 +274,9 @@ async def _probe_frontend(cfg: DemoQwenConfig) -> dict[str, Any]:
     from duplexagent.frontends.realtime import RealtimeFrontend
 
     name = cfg.interaction()
-    base = {"name": name, "url": cfg.speech_url(), "model": cfg.realtime_model}
-    if not cfg.speech_key():
-        return {"ok": False, **base, "error": f"no {cfg.provider().label} key"}
+    base = {"name": name, "url": cfg.redact(cfg.speech_url()), "model": cfg.realtime_model, "key_present": bool(cfg.speech_key())}
+    if not base["key_present"]:
+        return {"ok": False, **base, "error": f"no {cfg.provider().label} key: {cfg.speech_key_hint()}"}
     fe = RealtimeFrontend(**realtime_args(name, model=cfg.realtime_model))
     t0 = time.monotonic()
     try:
@@ -277,10 +288,11 @@ async def _probe_frontend(cfg: DemoQwenConfig) -> dict[str, Any]:
         ms = int((time.monotonic() - t0) * 1000)
         if first[0].get("type") == "error":
             err = first[0].get("error") or {}
-            return {"ok": False, **base, "error": str(err.get("message") or err)[:200], "ms": ms}
+            msg = err.get("message") if isinstance(err, dict) else err
+            return {"ok": False, **base, "error": cfg.redact(str(msg or err))[:200], "ms": ms}
         return {"ok": True, **base, "first_event": first[0].get("type"), "ms": ms}
     except Exception as exc:
-        return {"ok": False, **base, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+        return {"ok": False, **base, "error": cfg.redact(f"{type(exc).__name__}: {str(exc)[:160]}")}
     finally:
         await fe.close()
 

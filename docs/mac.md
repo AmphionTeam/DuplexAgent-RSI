@@ -16,4 +16,4 @@ The dashboard and the window are separate websockets. A conversation in one is n
 
 OpenRouter is sometimes only reachable through a local HTTP proxy. DashScope should not use that proxy: the extra buffer makes the voice stutter.
 
-If `DUPLEXAGENT_PROXY` is set, or if something is already listening on `127.0.0.1:7897`, `run-pet.sh` exports `http_proxy` / `https_proxy` and puts `aliyuncs.com` on `NO_PROXY`. Leave the variable unset when OpenRouter is reachable directly. Do not set `ALL_PROXY` to a SOCKS URL for this process.
+If `DUPLEXAGENT_PROXY` is set, or if a local HTTP proxy is already listening on `127.0.0.1:7897`, every command uses that HTTP proxy and puts DashScope, DeepSeek, and localhost on `NO_PROXY`. Set `DUPLEXAGENT_PROXY=off` to stay direct. Do not set `ALL_PROXY` to a SOCKS URL for this process.

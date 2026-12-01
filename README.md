@@ -72,7 +72,7 @@ Two accounts are enough for the default setup.
 
 | Key | What it is used for | Where to get it | Required |
 |---|---|---|---|
-| `DASHSCOPE_API_KEY` | Qwen Realtime, the speech model | Alibaba Cloud Model Studio (百炼): [China console](https://bailian.console.aliyun.com/?tab=api#/api-key) or [international console](https://modelstudio.console.alibabacloud.com/) → API Key | yes, for the Qwen frontend |
+| `DASHSCOPE_API_KEY` | Qwen Realtime, the speech model | Alibaba Cloud Model Studio: [China console](https://bailian.console.aliyun.com/?tab=api#/api-key) or [international console](https://modelstudio.console.alibabacloud.com/) → API Key | yes, for the Qwen frontend |
 | `OPENROUTER_API_KEY` | the text model (`deepseek/deepseek-v4.1-flash`), JEV decisions (`typesafe/jev-1.14`) and the simulated user's speech | [openrouter.ai/keys](https://openrouter.ai/keys); add a few dollars of credit | yes |
 | `OPENAI_API_KEY` | OpenAI Realtime instead of Qwen | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | only for `DUPLEXAGENT_FRONTEND=openai` |
 | `STEPFUN_API_KEY` | StepFun Realtime instead of Qwen | [platform.stepfun.com](https://platform.stepfun.com/) | only for `DUPLEXAGENT_FRONTEND=stepfun` |
@@ -97,10 +97,10 @@ cp .env.example .env
 
 or, if you prefer files, in `secrets/dashscope.key`, `secrets/openrouter.key`, `secrets/bocha.key`, `secrets/openai.key`, `secrets/stepfun.key`, `secrets/gemini.key` (one key per file), or anywhere else with `DUPLEXAGENT_QWEN_KEY_FILE` / `DUPLEXAGENT_KEY_FILE` pointing at them. `.env` and `secrets/` are git-ignored. `.env.example` lists every setting.
 
-OpenRouter refuses some regions. Where that applies, set an HTTP proxy for everything except DashScope, DeepSeek and localhost, which are reached directly:
+OpenRouter restricts access from some regions. Where that applies, set an HTTP proxy for outbound traffic except DashScope, DeepSeek, and localhost, which are always reached directly. If `DUPLEXAGENT_PROXY` is unset and a local HTTP proxy is listening on `127.0.0.1:7897`, it is detected and used automatically (set `DUPLEXAGENT_PROXY=off` to disable).
 
 ```bash
-DUPLEXAGENT_PROXY=http://127.0.0.1:7890
+DUPLEXAGENT_PROXY=http://127.0.0.1:7897
 ```
 
 ### 3. Choose the speech frontend
@@ -175,7 +175,7 @@ In `/api/health`, `frontend.ok` is a real round trip to the speech model and `ba
 
 ## Voice collaboration in DeepSeek Harness
 
-The plugin `@local/duplexagent-dsh-voice` (`integrations/dsh-voice`) puts the front-desk voice inside the DeepSeek Harness (DSH) desktop app. DSH starts it with the app; "做一个贪吃蛇小游戏" opens a new DSH conversation you can watch, "在 2048 那个窗口里加个最高分" continues that one, a correction while it works joins the running Turn, and "停一下" cancels the Turn and keeps the conversation. Results are read back once, by window. A recording of this is in the [demo](#demo).
+The plugin `@local/duplexagent-dsh-voice` (`integrations/dsh-voice`) embeds the front-desk voice inside the DeepSeek Harness (DSH) desktop app. DSH starts it alongside the app: saying "build a snake game" opens a new DSH conversation you can watch live, saying "in the 2048 window, add a high score" continues that session, a correction while it works steers into the running Turn, and "stop that" cancels the Turn while keeping the conversation. Both English and Chinese are supported, and results are read back once per window. A recording of this workflow is in the [demo](#demo) above.
 
 **Requirements.** macOS, the [DeepSeek Harness desktop app](https://www.deepseek.com/en/harness/) opened at least once (so `~/.dsh/profiles/desktop` exists), this repository with its `.venv` (step 1), a DashScope and an OpenRouter key (step 2).
 
@@ -192,7 +192,7 @@ The script adds the plugin to the profile's `package.json` (dependency and bundl
 DASHSCOPE_API_KEY=...                     # or DUPLEXAGENT_QWEN_KEY_FILE=/path/to/dashscope.key
 OPENROUTER_API_KEY=...                    # or DUPLEXAGENT_KEY_FILE=/path/to/openrouter.key
 # DUPLEX_DSH_CWD=/path/to/project         # where new DSH conversations open
-# DUPLEXAGENT_PROXY=http://127.0.0.1:7890 # if OpenRouter is region-restricted for you
+# DUPLEXAGENT_PROXY=http://127.0.0.1:7897 # optional HTTP proxy if OpenRouter is region-restricted (127.0.0.1:7897 is auto-detected if open)
 ```
 
 Restart DSH. The companion appears; click it and talk. DSH asks for tool permissions in its own window as usual, and a Turn waiting for approval keeps the voice waiting too.
@@ -211,17 +211,17 @@ ls ~/.duplexagent/dsh-voice/traces        # one trace per session: duplexagent t
 
 ## Talking to agent windows
 
-Each agent conversation is a window with a number and a topic taken from the request, e.g. "window 2 (2048小游戏)". Status replies list every window, so several tasks can be asked about at once.
+Each coding-agent conversation is tracked as a numbered **window** with a topic derived from the request, e.g. `"window 2 (2048 game)"` (both English and Chinese utterances are supported). Status replies include every window so you can check or manage several tasks at once.
 
 | You say | What happens |
 |---|---|
-| "做一个贪吃蛇小游戏" / "build a snake game" | a new window, or the last one when the request continues it |
-| "再开一个窗口，做个 2048" | a second window, in parallel |
-| "在 2048 那个窗口里加一个最高分" / "in window 2, …" | that window continues; while it is still working, the change joins the running task |
-| "那两个任务怎么样了？" / "is everything on track?" | one reply covering each window; results that finished meanwhile are told once |
-| "停掉 2048 那个" / "stop window 1" | that task is cancelled; the window is kept and can continue later |
-| "我有哪些窗口？" | one line per window: number, topic, what it is doing or did |
-| "让 cursor 写…" | a new window on the named agent |
+| "Build a snake game." | Opens a new window, or continues the last one if the request extends it |
+| "Open a new window and build 2048." | Opens a second window in parallel |
+| "In the 2048 window, add a high score." / "In window 2, ..." | Continues that window; if it is still running, the change joins the active task |
+| "How are those two doing?" / "Is everything on track?" | One concise reply covering each window; newly finished results are reported once |
+| "Stop the 2048 one." / "Stop window 1." | Cancels that task while preserving the window for later continuation |
+| "Which windows do I have?" | Summarizes each window: number, topic, and current or last status |
+| "Ask Cursor to write..." | Opens a new window on the named coding agent |
 
 The mechanics (resume, steer, retries, cancel, access) are in [docs/backends.md](docs/backends.md).
 

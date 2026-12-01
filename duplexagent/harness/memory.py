@@ -1,11 +1,11 @@
 """Memory: shared conversational context and duplex state.
 
-Both the frontend and the backend "share their context" (TML interaction
-models). In an open-model harness the frontend's context is inside the model
-and unreadable, so Memory reconstructs it from the event stream: user
-transcripts, agent transcripts, delivered results, and the live duplex state
-(who is speaking now). Worker packages from it; Deliver times with it; on a
-frontend ``context_reset`` it can re-inject a compact summary.
+Both the frontend and the backend rely on shared conversational context. In a
+black-box speech API the frontend's internal state is unreadable, so Memory
+reconstructs it from the event stream: user transcripts, agent transcripts,
+delivered results, and live duplex state (who is speaking now). Worker packages
+context from it, Deliver times result delivery with it, and on a frontend
+``context_reset`` it can re-inject a compact recovery summary.
 
 Editable data surface: ``genome/memory/config.json``
   recent_turns            how many turns go into the worker context package
@@ -117,8 +117,8 @@ class Memory(MemoryModule):
         return last
 
     def user_text_since(self, t_ms: int) -> str:
-        """Every final user transcript from ``t_ms`` on, joined: one utterance the
-        recogniser split in two ("在2048那个窗口里，再加一个" / "加一个最高分记录。")."""
+        """Join every final user transcript from ``t_ms`` onward, recovering an utterance
+        that ASR split across segments (e.g. "in window 2, add a" / "add a high score")."""
         out = ""
         for t in self.turns:
             if t["role"] == "user" and t["t_ms"] >= t_ms:

@@ -5,22 +5,22 @@
     "control": {
       "type": "choice",
       "state": "{user}",
-      "instructions": "What should happen to work that is already running? The text is speech recognition. It may contain a wrong word, a repeated word, or a filler such as um or uh. Judge what was asked. Do not treat a misheard word as a new subject. A change of place, day, number or wording keeps the same task. A plain request that does not reject the running work leaves it alone.",
+      "instructions": "What does this user turn do to work that is already running? The text comes from speech recognition and may contain misheard words, repetitions, or fillers (such as um or uh). Judge the user's intent; do not treat a misheard word as a new subject. Changing a place, day, number, or detail keeps the same task. A plain new request that does not reject the running work leaves it alone.",
       "criteria": {
-        "aside": "Small talk, thanks, a side question, or a plain new request that does not reject or correct the running work. Telling the agent to wait, or that you are talking to someone else, leaves the running work alone.",
-        "status": "Asks how the running work is going or whether it is done, and does not change or stop it.",
-        "refine": "Keeps the same task and changes a detail: the place, the day, a number, or the wording.",
-        "replace": "Drops the running work and asks for different work. Stopping without asking for something else is not replace.",
-        "cancel": "Stops the running work and does not ask for something else. Naming which task to stop is still cancel."
+        "aside": "Small talk, thanks, a side question, or an independent new request that does not reject or modify the running work. Asking the assistant to wait, or speaking to someone else, also leaves the running work alone.",
+        "status": "Asks how the running work is going or whether it is finished, without modifying or stopping it.",
+        "refine": "Keeps the same task and modifies or adds a detail (such as place, date, number, color, or constraint).",
+        "replace": "Explicitly drops the running work and asks for different work in the same turn. Stopping without asking for new work is cancel, not replace.",
+        "cancel": "Stops the running work without asking for replacement work. Naming which task to stop is still cancel."
       },
       "min_confidence": 0.4,
       "examples": [],
       "fallback": {
         "rules": [
-          {"answer": "cancel", "contains": ["stop", "cancel", "don't need", "do not need", "forget it", "never mind", "leave it", "drop it"], "max_words": 10, "excludes": ["?"], "note": "a short utterance carrying a stop phrase and no question"},
-          {"answer": "replace", "regex": ["^.{0,32}\\b(?:never mind|nevermind|forget it|forget that|scrap that|drop that|different question)\\b"], "note": "a dismissal near the front, followed by more words"},
-          {"answer": "refine", "starts_with": ["actually", "no,", "instead", "make it", "change that", "wait,", "not that", "i meant", "sorry,"]},
-          {"answer": "status", "regex": ["\\b(?:how(?:'s| is) (?:it|that) (?:going|coming)|any (?:update|news|progress)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b"], "max_words": 9, "note": "a status question sent through the wrong tool"}
+          {"answer": "cancel", "regex": ["\\b(?:stop|cancel|don't need|do not need|forget it|never ?mind|leave it|drop it)\\b(?![,.!;]?\\s+(?:and |so |then |just |instead |but )*(?:what|how|who|where|when|which|why|can you|could you|would you|will you|tell me|find|search|look up|check|show me|give me|get me|make|build|write|create|set|book|send|play|i want|i need|i'd like|let's)\\b)", "^(?=.*(?:算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了))(?:[\\s，,。.!！、~…]|算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了|哦|噢|嗯|呃|啊|哎|唉|诶|欸|好的|好|行|那|就|先|还是|你|请|帮我|麻烦|把|这个|那个|它|任务|刚才那个|刚才的|吧|呀|哈|了|嘛|啦|谢谢)+$"], "max_words": 10, "excludes": ["?", "？"], "note": "a short utterance carrying a stop phrase as a whole word (not nonstop, stopwatch, cancellation) not followed by a question or a new request; in Chinese, which has no spaces, only stop words, fillers and particles"},
+          {"answer": "replace", "regex": ["^.{0,32}\\b(?:never mind|nevermind|forget it|forget that|scrap that|drop that|different question)\\b", "^[^，,。.!！?？]{0,8}?(?:算了|不用了|不要了|不做了|别做了|别弄了|别查了|换个问题|换一个)[吧啊呀]?[\\s，,。.!！、]*[^\\s，,。.!！、?？]{4,}"], "note": "a dismissal near the front; Intake turns it into a cancel when nothing follows it"},
+          {"answer": "refine", "starts_with": ["actually", "no,", "instead", "make it", "change that", "wait,", "not that", "i meant", "sorry,", "不对", "不是这个", "我是说", "我的意思是", "改成", "换成"]},
+          {"answer": "status", "regex": ["\\b(?:how(?:'s| is) (?:it|that) (?:going|coming)|any (?:update|news|progress)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b", "^.{0,12}(?:怎么样了|好了没|好了吗|好没好|(?:做|弄|搞)完了(?:吗|没)|(?:做|弄|搞)好了(?:吗|没)|完成了(?:吗|没)|做到哪|进度(?:怎么样|如何)|还要多久|有结果了(?:吗|没)|查到了(?:吗|没))[了吗呢啊呀?？。.!！\\s]*$"], "max_words": 9, "note": "a status question sent through the wrong tool"}
         ],
         "default": null
       }
@@ -29,17 +29,17 @@
       "type": "choice",
       "state": "{user}",
       "_about": "Asked only when nothing is running and the call's objective is short (intake/config.json: idle_max_words). Some frontends send 'never mind' or 'any update?' through spawn_task after the work is already over; this keeps such a remark from becoming a task.",
-      "instructions": "Nothing is running right now. The text is speech recognition and may contain a wrong word. Is it a request for new work, or only a remark about work that is already finished or stopped?",
+      "instructions": "Nothing is running right now. The text comes from speech recognition and may contain misheard words. Is it a request for new work, or only a remark about earlier work that has already finished or stopped?",
       "criteria": {
-        "request": "Asks for something: a question, a lookup, a calculation, an action. Any request, however short.",
-        "cancel": "Only dismisses or stops earlier work and asks for nothing new.",
+        "request": "Asks for new work: a question, lookup, calculation, or action, however short.",
+        "cancel": "Only dismisses or cancels earlier work and asks for nothing new.",
         "status": "Only asks how earlier work is going or whether it is done."
       },
       "min_confidence": 0.5,
       "fallback": {
         "rules": [
-          {"answer": "cancel", "regex": ["^(?:(?:oh|okay|ok|wait|actually|no|nope|sorry),?\\s+)*(?:please |can you |could you |just )?(?:cancel|stop|never ?mind|forget (?:it|that|about it)|drop it|leave it|scrap that|i don't need|i do not need)\\b[^?]*$"], "max_words": 9, "note": "a short dismissal and nothing else"},
-          {"answer": "status", "regex": ["\\b(?:how(?:'s| is) (?:it|that) (?:going|coming)|any (?:update|news|progress)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b"], "max_words": 9}
+          {"answer": "cancel", "regex": ["^(?:(?:oh|okay|ok|wait|actually|no|nope|sorry),?\\s+)*(?:please |can you |could you |just )?(?:cancel|stop|never ?mind|forget (?:it|that|about it)|drop it|leave it|scrap that|i don't need|i do not need)\\b(?![,.!;]?\\s+(?:and |so |then |just |instead |but )*(?:what|how|who|where|when|which|why|can you|could you|would you|will you|tell me|find|search|look up|check|show me|give me|get me|make|build|write|create|set|book|send|play|i want|i need|i'd like|let's)\\b)[^?]*$", "^(?=.*(?:算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了))(?:[\\s，,。.!！、~…]|算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了|哦|噢|嗯|呃|啊|哎|唉|诶|欸|好的|好|行|那|就|先|还是|你|请|帮我|麻烦|把|这个|那个|它|任务|刚才那个|刚才的|吧|呀|哈|了|嘛|啦|谢谢)+$"], "max_words": 9, "note": "a short dismissal, not followed by a question or a new request"},
+          {"answer": "status", "regex": ["\\b(?:how(?:'s| is) (?:it|that) (?:going|coming)|any (?:update|news|progress)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b", "^.{0,12}(?:怎么样了|好了没|好了吗|好没好|(?:做|弄|搞)完了(?:吗|没)|(?:做|弄|搞)好了(?:吗|没)|完成了(?:吗|没)|做到哪|进度(?:怎么样|如何)|还要多久|有结果了(?:吗|没)|查到了(?:吗|没))[了吗呢啊呀?？。.!！\\s]*$"], "max_words": 9}
         ],
         "default": "request"
       }
@@ -49,10 +49,11 @@
       "_about": "Same question, asked the moment a user turn settles while work runs and before any tool call arrives. A positive answer only holds the old result back; the task changes when the frontend's own call comes. Its fallback is stricter than control's: a leading 'wait' or 'actually' alone is not a correction.",
       "fallback": {
         "rules": [
-          {"answer": "status", "regex": ["\\b(how(?:'s| is) (?:it|the|that)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b"]},
-          {"answer": "replace", "regex": ["\\b(?:forget that|forget it|never mind|nevermind|scrap that|drop that)\\b[,.!;]?\\s+(?!(?:and |just |please )*(?:cancel|stop|drop|leave|forget)\\b).{8,}"], "note": "a dismissal followed by a different request; a dismissal followed by another stop word is a cancel"},
+          {"answer": "status", "regex": ["\\b(how(?:'s| is) (?:it|the|that)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b", "^.{0,12}(?:怎么样了|好了没|好了吗|好没好|(?:做|弄|搞)完了(?:吗|没)|(?:做|弄|搞)好了(?:吗|没)|完成了(?:吗|没)|做到哪|进度(?:怎么样|如何)|还要多久|有结果了(?:吗|没)|查到了(?:吗|没))[了吗呢啊呀?？。.!！\\s]*$"]},
+          {"answer": "cancel", "regex": ["^(?=.*(?:算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了))(?:[\\s，,。.!！、~…]|算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了|哦|噢|嗯|呃|啊|哎|唉|诶|欸|好的|好|行|那|就|先|还是|你|请|帮我|麻烦|把|这个|那个|它|任务|刚才那个|刚才的|吧|呀|哈|了|嘛|啦|谢谢)+$"], "note": "Chinese stop words, fillers and particles and nothing else; ahead of replace so that 算了，别做了 is not read as a dismissal plus a new request"},
+          {"answer": "replace", "regex": ["\\b(?:forget that|forget it|never mind|nevermind|scrap that|drop that)\\b[,.!;]?\\s+(?!(?:and |just |please )*(?:cancel|stop|drop|leave|forget)\\b).{8,}", "^[^，,。.!！?？]{0,8}?(?:算了|不用了|不要了|不做了|别做了|别弄了|别查了|换个问题|换一个)[吧啊呀]?[\\s，,。.!！、]*[^\\s，,。.!！、?？]{4,}"], "note": "a dismissal followed by a different request; a dismissal followed by another stop word is a cancel"},
           {"answer": "cancel", "regex": ["^(?:(?:oh|okay|ok|wait|actually|no|nope),?\\s+)*(?:please |can you |could you |just )?(?:cancel|stop|never mind|forget it|drop it|leave it|i don't need|i do not need)\\b"], "max_words": 16, "excludes": ["?"]},
-          {"answer": "refine", "regex": ["\\b(?:don'?t want|do not want|not that|i meant|change that|make it)\\b|^(?:no+\\b|instead\\b)"]}
+          {"answer": "refine", "regex": ["\\b(?:don'?t want|do not want|not that|i meant|change that|make it)\\b|^(?:no+\\b|instead\\b)", "^(?:不对|不是这个|我是说|我的意思是|改成|换成)"]}
         ],
         "default": null
       }
@@ -60,7 +61,7 @@
     "contradict": {
       "type": "noul",
       "state": "Tool call objective:\n{call}\n\nUser just said:\n{user}",
-      "instructions": "Does the tool call name a different subject, place, day, or number than the user just said? A shorter wording of the same request is not a contradiction. A call that drops the correction the user just spoke is a contradiction.",
+      "instructions": "Does the tool call name a different subject, place, day, or number than what the user just said? A concise paraphrase of the same request is not a contradiction. A call that drops a correction the user just spoke is a contradiction.",
       "margin": 0.3,
       "fallback": {"rules": [], "default": null}
     },
@@ -76,9 +77,9 @@
       },
       "fallback": {
         "rules": [
-          {"answer": "compute", "contains": ["calculate", "compute", "how much is", "times", "plus", "minus", "divided", "percent", "square root", "sum of"]},
-          {"answer": "research", "contains": ["search", "look up", "latest", "news", "weather", "price", "today", "current", "who won", "forecast"]},
-          {"answer": "action", "contains": ["send", "book", "schedule", "set a", "remind", "order", "turn on", "turn off", "call ", "email", "reserve", "build", "write a", "create a", "fix the", "refactor", "implement"]}
+          {"answer": "compute", "contains": ["calculate", "compute", "how much is", "times", "plus", "minus", "divided", "percent", "square root", "sum of", "计算", "算一下", "等于", "乘以", "加上", "减去", "除以", "百分之", "平方根"]},
+          {"answer": "research", "contains": ["search", "look up", "latest", "news", "weather", "price", "today", "current", "who won", "forecast", "搜索", "查一下", "最新", "新闻", "天气", "价格", "今天", "现在", "预报"]},
+          {"answer": "action", "contains": ["send", "book", "schedule", "set a", "remind", "order", "turn on", "turn off", "call ", "email", "reserve", "build", "write a", "create a", "fix the", "refactor", "implement", "发送", "预订", "预约", "提醒", "做一个", "写一个", "开发", "网页", "程序", "脚本", "修复", "重构"]}
         ],
         "default": "answer"
       }
@@ -86,14 +87,14 @@
     "named": {
       "type": "choice",
       "state": "{user}",
-      "instructions": "Which running task is the user talking about? Pick latest when the user does not name a task, as in 'cancel that' or 'how is it going'.",
-      "criteria": {"latest": "The user did not name a particular task."},
+      "instructions": "Which running task is the user referring to? Pick latest when the user does not name a specific task (for example, 'cancel that' or 'how is it going').",
+      "criteria": {"latest": "The user did not name a specific task."},
       "fallback": {"rules": [], "default": null}
     },
     "targets": {
       "type": "noul",
       "state": "User said:\n{user}\n\nTask:\n{task}",
-      "instructions": "Is the user talking about this task? True when they name its subject. False when they name a different subject. A bare 'cancel that' does not name a task.",
+      "instructions": "Is the user referring to this specific task? Answer yes when they name its subject, topic, or window; answer no when they name a different subject. A bare 'cancel that' does not name a specific task.",
       "fallback": {"rules": [], "default": null}
     }
   }

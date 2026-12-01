@@ -1,10 +1,12 @@
-Optional key files, one key per file, no quotes. Environment variables win.
+Optional key files, one key per file, with no surrounding quotes. Environment variables always take precedence.
 
-| File | Variable | Used for |
+| File | Environment variable | Used for |
 |---|---|---|
-| `dashscope.key` | `DASHSCOPE_API_KEY` | Qwen Realtime, and Qwen Code |
-| `openrouter.key` | `OPENROUTER_API_KEY` | Worker and JEV |
-| `openai.key` | `OPENAI_API_KEY` | GPT Realtime, only when `DUPLEXAGENT_FRONTEND=openai` |
-| `bocha.key` | `BOCHA_API_KEY` | Web search and news. The server starts without it; those two tools then return `search_unavailable:no_bocha_key`. |
+| `dashscope.key` | `DASHSCOPE_API_KEY` | Qwen Realtime speech frontend (default) |
+| `openrouter.key` | `OPENROUTER_API_KEY` | Default text worker model, JEV decisions, and simulated exam speech |
+| `openai.key` | `OPENAI_API_KEY` | OpenAI Realtime (`DUPLEXAGENT_FRONTEND=openai`) |
+| `stepfun.key` | `STEPFUN_API_KEY` | StepFun Realtime (`DUPLEXAGENT_FRONTEND=stepfun`) |
+| `gemini.key` | `GEMINI_API_KEY` | Google Gemini Live (`DUPLEXAGENT_FRONTEND=gemini`) |
+| `bocha.key` | `BOCHA_API_KEY` | Web search and news in the demo (optional; returns `search_unavailable:no_bocha_key` if unset) |
 
-`.env` in the repository root is the other place to put the same variables. `./scripts/run.sh` loads it.
+Alternatively, put the same variables in `.env` at the repository root (loaded automatically by `duplexagent` and `./scripts/run.sh`). All files in this directory except `README.md` are git-ignored.

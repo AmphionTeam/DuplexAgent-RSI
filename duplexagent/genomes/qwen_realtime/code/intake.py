@@ -1,20 +1,19 @@
 """Demo intake: explicit ``replace_task`` handling and *frontend call passthrough*.
 
-When the speech frontend calls one of the environment's own functions natively, the live adapter
-normalises the signal to ``spawn_task`` and keeps the function name and arguments in
-``signal.raw`` (``frontend_tool`` / ``frontend_arguments``). Without them the worker re-derives
-the call from the ASR transcript alone, which is where most BFCL losses came from (garbled
-names and numbers, fan-out, re-calls). This intake:
+When the speech frontend calls an environment function natively, the live adapter
+normalizes the signal to ``spawn_task`` and preserves the function name and arguments in
+``signal.raw`` (``frontend_tool`` / ``frontend_arguments``). Without them, the worker
+would have to re-derive calls from the ASR transcript alone, which causes garbled names
+and numbers, unintended fan-out, and duplicate calls. This intake override:
 
 * records every native call of the turn on the task spec (``constraints.frontend_calls``) so the
-  worker can hand them to the backend as the voice model's own reading of the audio;
-* treats further native calls arriving within ``same_turn_ms`` of a task of the same turn as part
-  of that turn (BFCL parallel items: N calls in one response). While the task's worker has not
-  started they are appended to it; once it is running (the worker request is built at start, so
-  an appended call would be lost) a *sibling* task is opened carrying the new call plus the list of
-  calls its siblings already made, so nothing is dropped and nothing is repeated;
-* builds the objective from the native call when ASR has not settled yet (the call often lands
-  before the transcript), instead of rejecting the signal as ``empty_objective``.
+  worker receives the voice model's own direct reading of the audio;
+* groups additional native calls arriving within ``same_turn_ms`` of a task in the same turn
+  (parallel multi-call responses). While the worker has not started, they are appended to it;
+  once running (the worker request is already built), a *sibling* task is opened carrying the
+  new call plus the list of sibling calls already made, so nothing is dropped or repeated;
+* builds the objective from the native call when ASR has not settled yet (since the tool call
+  often lands before the transcript), instead of rejecting the signal as ``empty_objective``.
 
 Config (``intake/config.json``): ``same_turn_ms`` (default 4000), ``same_turn_similarity`` (default 0.5).
 """
@@ -77,7 +76,7 @@ def _similar_text(a: str, b: str, threshold: float) -> bool:
     return bool(ta and tb) and len(ta & tb) / len(ta | tb) >= threshold
 
 
-# Words that name a body action, not another task. "别查了，跳个舞" is still a cancel.
+# Words naming a body action rather than another task (e.g., "stop checking, dance" is still a cancel).
 _BODY_WORDS = tuple(sorted(set(ACTIONS) | set(_ALIASES), key=len, reverse=True))
 
 

@@ -25,6 +25,7 @@ import asyncio
 import contextlib
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -36,6 +37,9 @@ from typing import Any, Awaitable, Callable
 from duplexagent.backends.agents.base import AgentEvent, AgentResult, AgentTask
 
 ACCESS_MODES = ("read-only", "workspace", "full")
+_PLACEHOLDER = re.compile(r"\{(prompt|workspace|session|model|system)\}")
+# the DSH bridge token lets its holder drive DeepSeek Harness; a coding agent has no use for it
+_PRIVATE_ENV = ("DUPLEX_DSH_TOKEN",)
 
 
 @dataclass(frozen=True)
@@ -421,9 +425,8 @@ class CliAgent:
         }
 
         def fill(token: str) -> str:
-            for k, v in scalars.items():
-                token = token.replace("{" + k + "}", v)
-            return token
+            # one pass: a prompt that contains "{model}" or "{workspace}" stays as written
+            return _PLACEHOLDER.sub(lambda m: scalars.get(m.group(1), m.group(0)), token)
 
         argv = [self.binary]
         for token in p.resume_argv if resume else p.argv:
@@ -442,8 +445,10 @@ class CliAgent:
         if not self.available:
             hint = f" (install: {self.profile.install})" if self.profile.install else ""
             return AgentResult(ok=False, error=f"agent_not_installed:{self.name}{hint}")
-        workspace = Path(task.workspace or ".")
+        # absolute: the agent runs with cwd=workspace, so a relative {workspace} argument would resolve twice
+        workspace = Path(task.workspace or ".").resolve()
         workspace.mkdir(parents=True, exist_ok=True)
+        task = replace(task, workspace=workspace)
         before = _snapshot(workspace)
         t0 = time.monotonic()
         resume = bool(task.resume and self.profile.resume_argv)
@@ -462,7 +467,7 @@ class CliAgent:
 
     async def _run_once(self, task: AgentTask, workspace: Path, resume: bool, on_event: Callable[[AgentEvent], Awaitable[None]] | None) -> AgentResult:
         argv = self.build_argv(task, resume=resume)
-        env = {**os.environ, **self.env}
+        env = {k: v for k, v in {**os.environ, **self.env}.items() if k not in _PRIVATE_ENV}
         log = None
         if self.log_dir is not None:
             self.log_dir.mkdir(parents=True, exist_ok=True)

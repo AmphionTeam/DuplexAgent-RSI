@@ -230,6 +230,14 @@ async def test_unnamed_follow_up_continues_the_window(rig_factory, tmp_path):
     assert calls[1]["resume"] and "continues your earlier work" in calls[1]["prompt"]
     row = rig.decisions("worker.window")[-1]
     assert row["value"] == "continue" and row["source"] == "fallback"
+    # a refine after the work has finished stays on that task, so the earlier requirements survive
+    await rig.say("再加一个截止日期，按年月日写")
+    await rig.call("refine_task", objective="再加一个截止日期，按年月日写")
+    fourth = rig.ledger.latest()
+    assert fourth.task_id == second.task_id and fourth.version == second.version + 1
+    assert await run_until(rig, lambda: fourth.status == "delivered")
+    assert "Earlier request, now corrected:" in calls_in(Path(agent.windows.get(1).workspace))[-1]["prompt"]
+    assert len(agent.windows.windows) == 1
     # status of a window that is idle reports what it last did
     await rig.call("task_status", window="window 1")
     reply = rig.sent("handoff_result", origin="hold")[-1].payload

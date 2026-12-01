@@ -266,6 +266,7 @@ _FLAGS: list[tuple[str, str, str]] = [
     ("task", "dropped_result", "engine"),
     ("module", "reparse", "intake"),
     ("worker", "steer_error", "worker"),
+    ("session", "background_error", "engine"),
 ]
 
 
@@ -288,7 +289,8 @@ def findings(rows: list[Row]) -> list[dict[str, Any]]:
         elif key == ("jev", "decision") and row.get("source") in ("fallback", "none"):
             reason = str(row.get("reason") or "")
             head = reason.split(">")[0]
-            if head and head not in ("empty", "disabled", "off", "no_transport"):  # the model was asked and not used
+            # flagged: the model answered and was overruled, or was down; not: it was never asked, or left the answer blank
+            if head and head not in ("empty", "empty_state", "single_option", "disabled", "no_key", "no_url"):
                 add(row, str(row.get("module") or "decision"), describe(row))
     return out
 

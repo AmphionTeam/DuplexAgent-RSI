@@ -98,4 +98,4 @@ A fix you want measured rather than believed goes through the loop: [rsi.md](rsi
 
 ## What is not in a trace
 
-Audio is not recorded. API keys never enter a row. The backend's raw request body is summarised (`n_messages`, `system_chars`, tool names), not copied; a coding agent's raw event stream is kept in a separate log file next to the trace.
+Audio is not recorded. API keys never enter a row. The backend's raw request body is summarized (`n_messages`, `system_chars`, tool names), not copied; a coding agent's raw event stream is kept in a separate log file next to the trace.

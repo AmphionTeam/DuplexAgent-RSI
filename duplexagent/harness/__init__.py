@@ -132,4 +132,4 @@ def load_harness(genome_root: str | Path | None = None) -> Harness:
     )
 
 
-__all__ = ["DEFAULT_GENOME", "MODULES", "Genome", "Harness", "load_harness", "resolve_genome_root"]
+__all__ = ["DEFAULT_GENOME", "GENOMES", "MODULES", "QWEN_REALTIME_GENOME", "Genome", "Harness", "load_harness", "resolve_genome_root"]

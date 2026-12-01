@@ -38,7 +38,10 @@ class Guard:
             for key in _walk_keys(cmd.session_params):
                 if key in FORBIDDEN_KEYS:
                     raise GuardViolation(f"benchmark label key '{key}' in session params")
-            blob = json.dumps(cmd.payload, ensure_ascii=False) + json.dumps(cmd.session_params, ensure_ascii=False) + cmd.text + cmd.instructions
+            try:
+                blob = json.dumps(cmd.payload, ensure_ascii=False) + json.dumps(cmd.session_params, ensure_ascii=False) + cmd.text + cmd.instructions
+            except (TypeError, ValueError) as exc:
+                raise GuardViolation(f"frontend payload is not JSON-serialisable: {exc}") from None
             if _SECRET.search(blob):
                 raise GuardViolation("secret-like token in frontend payload")
             if self.caps.ascii_only:

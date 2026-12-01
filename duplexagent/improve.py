@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 from datetime import datetime
 from pathlib import Path
 
 from duplexagent import tracing
-from duplexagent.harness import DEFAULT_GENOME, load_harness
+from duplexagent.harness import QWEN_REALTIME_GENOME, load_harness
 from duplexagent.rsi.patch import CandidatePatch, apply_patch, validate_patch
 
 _REPO = Path(__file__).resolve().parent.parent
@@ -179,22 +180,24 @@ def apply(patch_path: Path, genome: Path, install: bool) -> Path:
 
 
 def main() -> None:
+    # the traces bundled by default are the demo's, so the default genome is the one the demo runs
+    demo_genome = Path(os.environ.get("DUPLEXAGENT_QDEMO_GENOME") or QWEN_REALTIME_GENOME)
     ap = argparse.ArgumentParser(description="Bundle a live trace for a coding agent, or apply its patch.")
     sub = ap.add_subparsers(dest="cmd")
     bund = sub.add_parser("bundle", help="write runs/improve/<id> from the latest trace (default)")
-    bund.add_argument("--trace", type=Path, default=None)
-    bund.add_argument("--genome", type=Path, default=DEFAULT_GENOME)
+    bund.add_argument("--trace", type=Path, default=None, help="trace to bundle (default: the newest under runs/demo_qwen/traces)")
+    bund.add_argument("--genome", type=Path, default=demo_genome, help="the genome the trace ran with (default: the demo's)")
     bund.add_argument("--out", type=Path, default=None)
     appl = sub.add_parser("apply", help="validate patch.json and write a genome copy")
     appl.add_argument("patch", type=Path)
-    appl.add_argument("--genome", type=Path, default=DEFAULT_GENOME)
+    appl.add_argument("--genome", type=Path, default=demo_genome, help="the genome the patch was written against (default: the demo's)")
     appl.add_argument("--install", action="store_true", help="copy the candidate onto the source genome")
     args = ap.parse_args()
     if args.cmd == "apply":
         apply(args.patch, args.genome, args.install)
         return
     trace = getattr(args, "trace", None)
-    genome = getattr(args, "genome", DEFAULT_GENOME)
+    genome = getattr(args, "genome", demo_genome)
     out = getattr(args, "out", None)
     if trace is None:
         trace = _latest_trace(_REPO / "runs" / "demo_qwen" / "traces")

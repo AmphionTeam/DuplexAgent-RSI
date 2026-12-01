@@ -24,7 +24,7 @@ from typing import Any
 import httpx
 
 from duplexagent.backends.base import PartialCallback, ToolExecutor
-from duplexagent.backends.providers import resolve_provider
+from duplexagent.backends.providers import ResolvedProvider, resolve_provider
 from duplexagent.backends.skills import execute_tool
 from duplexagent.harness.base import WorkerRequest
 
@@ -133,10 +133,9 @@ class OpenAICompatBackend:
 
     # ------------------------------------------------------------------ #
     async def run(self, request: WorkerRequest, *, on_partial: PartialCallback | None = None) -> dict[str, Any]:
-        if not self.base_url:
-            return {"error": "no_backend_base_url", "content": ""}
-        if not self.api_key and self.needs_key:
-            return {"error": "no_backend_api_key", "content": ""}
+        problem = ResolvedProvider(self.provider, self.base_url, self.api_key, "").problem()
+        if problem:
+            return {"error": problem, "content": ""}
         model = self.model_override or request.model or self.default_model
         if not model:
             return {"error": f"no_backend_model: set DUPLEXAGENT_BACKEND_MODEL for provider {self.provider.name}", "content": ""}

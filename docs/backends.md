@@ -59,11 +59,11 @@ A window is one agent session and its workspace, numbered and named, kept in the
 | the user says | what happens |
 |---|---|
 | "build a snake game" | a new window (or the window used last, when `worker.window` says the request continues it) |
-| "in window 1, make it green" / "在刚才那个窗口里加一个…" | that window's session is resumed with the instruction |
-| the same while window 1 is still working | the instruction joins the running task as a refine: the step is stopped and the session resumes with both instructions |
+| "in window 1, make it green" / "in the snake window, add a score" | that window's session is resumed with the instruction |
+| the same while window 1 is still working | the instruction joins the running task as a refine: the step is stopped (or steered in `dsh-app`) and the session continues with both instructions |
 | "stop window 1" | that window's task is cancelled |
-| "what is window 1 doing" / "我有哪些编程窗口" | `task_status` with `window` / `list_windows` |
-| "open a new window for …" / "让 cursor 写…" | a new window, on the named agent |
+| "what is window 1 doing?" / "which coding windows do I have?" | `task_status` with `window` / `list_windows` |
+| "open a new window for ..." / "ask cursor to write..." | a new window, on the named agent |
 
 `duplexagent agents list | discover | attach | rename | close | run` manages windows from the shell; `discover` finds the user's own dsh and Cursor sessions, and `attach` makes one addressable by voice.
 
@@ -111,9 +111,9 @@ Expect to adjust a flag the first time you run a given CLI. A profile is data (`
 
 `worker.route` may still say `agent`. The backend then answers on the text model with an instruction to say plainly that it cannot build or run anything here, and the trace row carries `route_fallback: no_agent_installed`. It does not pretend to have written a file.
 
-### The demo's own path
+### Demo and genome settings
 
-Both the demo and the front-desk voice run the `qwen_realtime` genome, which has this route on (`worker/config.json` `agent.enabled`); the `basic` genome leaves it off. That path is unchanged. To use the generic route in the demo, name an agent with `DUPLEXAGENT_AGENT` and set `agent.enabled` in the demo genome's `worker/config.json`.
+Both `basic` and `qwen_realtime` enable the coding-agent route by default (`worker/config.json`: `"agent": {"enabled": true}`). Set `DUPLEXAGENT_AGENT` to choose a coding agent (or `off` to keep all tasks on the text model). Both the browser demo (`./scripts/run.sh`) and front-desk voice (`duplexagent voice`) run the `qwen_realtime` genome by default.
 
 ## Writing a backend
 

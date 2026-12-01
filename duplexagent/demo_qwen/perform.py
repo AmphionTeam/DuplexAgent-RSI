@@ -1,6 +1,6 @@
 """Body actions the speech model starts itself.
 
-Jev still picks a face and a small gesture from what she is saying. This list is
+JEV still picks a face and a small gesture from what she is saying. This list is
 only for an action the user asked for. One tool, a closed set, each name played
 as a clip the avatar already has.
 """

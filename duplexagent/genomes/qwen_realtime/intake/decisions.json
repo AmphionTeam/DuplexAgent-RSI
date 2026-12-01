@@ -1,71 +1,232 @@
 {
-  "control": {
-    "type": "choice",
-    "instructions": "What does the user's latest turn do to the work already running? Running work lists each task; a task in a work-agent window starts with [window N (topic)]. Several tasks may run at once, one per window, and a turn about one window leaves the others alone. The text is speech recognition: it may contain a wrong word, a repeated word, or a filler. Judge what was asked; a misheard word is not a new subject. A plain request that does not reject the running work leaves it alone.",
-    "criteria": {
-      "aside": "Small talk, thanks, a side question, or a request that does not reject the running work: new work, work for another window or a new window, or more work for a window that finished. Telling the assistant to wait, or talking to someone else, leaves the work alone.",
-      "status": "Asks how the work is going, whether it is done, which window is doing what, or where the result is. Also a complaint or question that the wrong thing is being worked on, such as 'why is it the snake game again?'. Changes and stops nothing.",
-      "refine": "Changes or adds a detail to a running task and still wants the same outcome: the city, the day, a number, a colour, a feature of the same game. A different city of the same weather request is not a new task.",
-      "replace": "Rejects a running task outright and asks for different work instead, in the same turn: 'forget the snake game, make Tetris'. Asking for something in another window, or adding to a window, is not replace. Stopping without asking for something else is not replace.",
-      "cancel": "Stops running work and asks for nothing else. Naming which task or window to stop is still cancel."
-    },
-    "state": "Running work:\n{running}\n\nUser just said:\n{user}",
-    "examples": [
-      {
-        "state": "Running work:\n- [window 1 (贪吃蛇游戏)] 做一个贪吃蛇游戏\n\nUser just said:\n在2048那个窗口里加一个俄罗斯方块",
-        "answer": "aside"
+  "schema": "duplexagent.decisions.v1",
+  "_about": "Window-aware, bilingual (zh/en) Intake decision specs for Qwen Realtime. Each entry declares the state template, prompt instructions, criteria, confidence gate, worked examples, and fallback rules. See docs/decisions.md.",
+  "decisions": {
+    "control": {
+      "type": "choice",
+      "state": "Running work:\n{running}\n\nUser just said:\n{user}",
+      "instructions": "What does the user's latest turn do to the work already running? Running work lists each active task; tasks in coding-agent windows begin with [window N (topic)]. Multiple tasks may run in parallel (one per window), and a turn addressing one window leaves the others alone. The text comes from speech recognition and may contain misheard words, repetitions, or fillers; judge the user's intent and do not treat a misheard word as a new subject. An independent request that does not reject the running work leaves it alone.",
+      "criteria": {
+        "aside": "Small talk, thanks, a side question, or an independent request that does not reject the running work: new work, work for a different or new window, or follow-up work for a window that already finished. Asking the assistant to wait, or talking to someone else, also leaves the running work alone.",
+        "status": "Asks how the work is going, whether it is done, which window is doing what, or where the result is—including a complaint or question that the wrong thing is being worked on (for example, 'why is it the snake game again?'). Modifies and stops nothing.",
+        "refine": "Modifies or adds a detail to a running task while keeping the same overall outcome (for example, changing the city, day, number, color, or adding a feature to the same game).",
+        "replace": "Explicitly drops a running task and asks for different work instead in the same turn (for example, 'forget the snake game, build Tetris'). Asking for work in another window or adding to a window is not replace. Stopping without asking for new work is cancel, not replace.",
+        "cancel": "Stops running work without asking for replacement work. Naming which task or window to stop is still cancel."
       },
-      {
-        "state": "Running work:\n- [window 2 (俄罗斯方块)] 做俄罗斯方块\n\nUser just said:\n怎么又是贪吃蛇了？",
-        "answer": "status"
-      },
-      {
-        "state": "Running work:\n- [window 1 (snake game)] build a snake game\n\nUser just said:\nforget the snake, build Tetris instead",
-        "answer": "replace"
+      "min_confidence": 0.4,
+      "examples": [
+        {
+          "state": "Running work:\n- [window 1 (贪吃蛇游戏)] 做一个贪吃蛇游戏\n\nUser just said:\n在2048那个窗口里加一个俄罗斯方块",
+          "answer": "aside"
+        },
+        {
+          "state": "Running work:\n- [window 2 (俄罗斯方块)] 做俄罗斯方块\n\nUser just said:\n怎么又是贪吃蛇了？",
+          "answer": "status"
+        },
+        {
+          "state": "Running work:\n- [window 1 (snake game)] build a snake game\n\nUser just said:\nforget the snake, build Tetris instead",
+          "answer": "replace"
+        }
+      ],
+      "fallback": {
+        "rules": [
+          {
+            "answer": "cancel",
+            "regex": [
+              "\\b(?:stop|cancel|don't need|do not need|forget it|never ?mind|leave it|drop it)\\b(?![,.!;]?\\s+(?:and |so |then |just |instead |but )*(?:what|how|who|where|when|which|why|can you|could you|would you|will you|tell me|find|search|look up|check|show me|give me|get me|make|build|write|create|set|book|send|play|i want|i need|i'd like|let's)\\b)",
+              "^(?=.*(?:算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了))(?:[\\s，,。.!！、~…]|算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了|哦|噢|嗯|呃|啊|哎|唉|诶|欸|好的|好|行|那|就|先|还是|你|请|帮我|麻烦|把|这个|那个|它|任务|刚才那个|刚才的|吧|呀|哈|了|嘛|啦|谢谢)+$"
+            ],
+            "max_words": 10,
+            "excludes": [
+              "?",
+              "？"
+            ],
+            "note": "a short utterance carrying a stop phrase as a whole word (not nonstop, stopwatch, cancellation) not followed by a question or a new request; in Chinese, only stop words, fillers, and particles"
+          },
+          {
+            "answer": "replace",
+            "regex": [
+              "^.{0,32}\\b(?:never mind|nevermind|forget it|forget that|scrap that|drop that|different question)\\b",
+              "^[^，,。.!！?？]{0,8}?(?:算了|不用了|不要了|不做了|别做了|别弄了|别查了|换个问题|换一个)[吧啊呀]?[\\s，,。.!！、]*[^\\s，,。.!！、?？]{4,}"
+            ],
+            "note": "a dismissal near the front; Intake turns it into a cancel when nothing follows it"
+          },
+          {
+            "answer": "refine",
+            "starts_with": [
+              "actually",
+              "no,",
+              "instead",
+              "make it",
+              "change that",
+              "wait,",
+              "not that",
+              "i meant",
+              "sorry,",
+              "不对",
+              "不是这个",
+              "我是说",
+              "我的意思是",
+              "改成",
+              "换成",
+              "其实",
+              "等等，",
+              "不是那个"
+            ]
+          },
+          {
+            "answer": "status",
+            "regex": [
+              "\\b(?:how(?:'s| is) (?:it|that) (?:going|coming)|any (?:update|news|progress)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b",
+              "^.{0,12}(?:怎么样了|好了没|好了吗|好没好|(?:做|弄|搞)完了(?:吗|没)|(?:做|弄|搞)好了(?:吗|没)|完成了(?:吗|没)|做到哪|进度(?:怎么样|如何)|还要多久|有结果了(?:吗|没)|查到了(?:吗|没))[了吗呢啊呀?？。.!！\\s]*$"
+            ],
+            "max_words": 9,
+            "note": "a status question sent through the wrong tool"
+          }
+        ],
+        "default": null
       }
-    ]
-  },
-  "contradict": {
-    "type": "noul",
-    "instructions": "Does the tool call name a different subject, place, city, day, or game than the user just said? A shorter wording of the same request is not a contradiction. A call that drops the correction the user just spoke, or names a different game or city, is a contradiction."
-  },
-  "kind": {
-    "type": "choice",
-    "instructions": "What kind of work is this request?",
-    "criteria": {
-      "compute": "Arithmetic or a calculation.",
-      "research": "Weather, news, a web lookup, a price, or anything that needs fresh information.",
-      "action": "Build or change a page, a game, a program, or take an action such as booking or sending.",
-      "answer": "A question the assistant can answer with no tool and no long task."
+    },
+    "preempt": {
+      "type": "choice",
+      "state": "Running work:\n{running}\n\nUser just said:\n{user}",
+      "instructions": "The user spoke while work is running, before any tool call arrived. What does this turn do to that work? Running work lists each active task; tasks in coding-agent windows begin with [window N (topic)]. Multiple tasks may run in parallel (one per window), and a turn addressing one window leaves the others alone. The text comes from speech recognition and may contain misheard words or fillers; a misheard word is not a new subject.",
+      "criteria": {
+        "aside": "Small talk, thanks, a side question, or an independent request that does not reject the running work: new work, work for a different or new window, or follow-up work for a window that already finished.",
+        "status": "Asks how the work is going, whether it is done, which window is doing what, or where the result is; or complains that the wrong thing is being worked on. Modifies and stops nothing.",
+        "refine": "Modifies or adds a detail to a running task while keeping the same overall outcome.",
+        "replace": "Explicitly drops a running task and asks for different work instead in the same turn. Asking for work in another window or adding to a window is not replace.",
+        "cancel": "Stops running work without asking for replacement work. Naming which task or window to stop is still cancel."
+      },
+      "min_confidence": 0.4,
+      "examples": [
+        {
+          "state": "Running work:\n- [window 1 (贪吃蛇游戏)] 做一个贪吃蛇游戏\n\nUser just said:\n在2048那个窗口里加一个俄罗斯方块",
+          "answer": "aside"
+        },
+        {
+          "state": "Running work:\n- [window 2 (俄罗斯方块)] 做俄罗斯方块\n\nUser just said:\n怎么又是贪吃蛇了？",
+          "answer": "status"
+        }
+      ],
+      "fallback": {
+        "rules": [
+          {
+            "answer": "status",
+            "regex": [
+              "\\b(how(?:'s| is) (?:it|the|that)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b",
+              "^.{0,12}(?:怎么样了|好了没|好了吗|好没好|(?:做|弄|搞)完了(?:吗|没)|(?:做|弄|搞)好了(?:吗|没)|完成了(?:吗|没)|做到哪|进度(?:怎么样|如何)|还要多久|有结果了(?:吗|没)|查到了(?:吗|没))[了吗呢啊呀?？。.!！\\s]*$"
+            ]
+          },
+          {
+            "answer": "cancel",
+            "regex": [
+              "^(?=.*(?:算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了))(?:[\\s，,。.!！、~…]|算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了|哦|噢|嗯|呃|啊|哎|唉|诶|欸|好的|好|行|那|就|先|还是|你|请|帮我|麻烦|把|这个|那个|它|任务|刚才那个|刚才的|吧|呀|哈|了|嘛|啦|谢谢)+$"
+            ],
+            "note": "Chinese stop words, fillers, and particles with no new request; ordered ahead of replace so pure stop phrases are not read as dismissal plus new work"
+          },
+          {
+            "answer": "replace",
+            "regex": [
+              "\\b(?:forget that|forget it|never mind|nevermind|scrap that|drop that)\\b[,.!;]?\\s+(?!(?:and |just |please )*(?:cancel|stop|drop|leave|forget)\\b).{8,}",
+              "^[^，,。.!！?？]{0,8}?(?:算了|不用了|不要了|不做了|别做了|别弄了|别查了|换个问题|换一个)[吧啊呀]?[\\s，,。.!！、]*[^\\s，,。.!！、?？]{4,}"
+            ],
+            "note": "a dismissal followed by a different request; a dismissal followed by another stop word is cancel"
+          },
+          {
+            "answer": "cancel",
+            "regex": [
+              "^(?:(?:oh|okay|ok|wait|actually|no|nope),?\\s+)*(?:please |can you |could you |just )?(?:cancel|stop|never mind|forget it|drop it|leave it|i don't need|i do not need)\\b"
+            ],
+            "max_words": 16,
+            "excludes": [
+              "?"
+            ]
+          },
+          {
+            "answer": "refine",
+            "regex": [
+              "\\b(?:don'?t want|do not want|not that|i meant|change that|make it)\\b|^(?:no+\\b|instead\\b)",
+              "^(?:不对|不是这个|我是说|我的意思是|改成|换成)"
+            ]
+          }
+        ],
+        "default": null
+      }
+    },
+    "idle": {
+      "type": "choice",
+      "state": "{user}",
+      "instructions": "Nothing is running right now. The text comes from speech recognition and may contain misheard words. Is it a request for new work, or only a remark about earlier work that has already finished or stopped?",
+      "criteria": {
+        "request": "Asks for new work: a question, lookup, calculation, or action, however short.",
+        "cancel": "Only dismisses or cancels earlier work and asks for nothing new.",
+        "status": "Only asks how earlier work is going or whether it is done."
+      },
+      "min_confidence": 0.5,
+      "fallback": {
+        "rules": [
+          {
+            "answer": "cancel",
+            "regex": [
+              "^(?:(?:oh|okay|ok|wait|actually|no|nope|sorry),?\\s+)*(?:please |can you |could you |just )?(?:cancel|stop|never ?mind|forget (?:it|that|about it)|drop it|leave it|scrap that|i don't need|i do not need)\\b(?![,.!;]?\\s+(?:and |so |then |just |instead |but )*(?:what|how|who|where|when|which|why|can you|could you|would you|will you|tell me|find|search|look up|check|show me|give me|get me|make|build|write|create|set|book|send|play|i want|i need|i'd like|let's)\\b)[^?]*$",
+              "^(?=.*(?:算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了))(?:[\\s，,。.!！、~…]|算了|取消掉?|停(?:下来|一下|下|掉|止)?|(?:不用|不要|不需要|别|不)再?(?:查|做|弄|找|写|搞|管|继续|干)?了|哦|噢|嗯|呃|啊|哎|唉|诶|欸|好的|好|行|那|就|先|还是|你|请|帮我|麻烦|把|这个|那个|它|任务|刚才那个|刚才的|吧|呀|哈|了|嘛|啦|谢谢)+$"
+            ],
+            "max_words": 9,
+            "note": "a short dismissal, not followed by a question or a new request"
+          },
+          {
+            "answer": "status",
+            "regex": [
+              "\\b(?:how(?:'s| is) (?:it|that) (?:going|coming)|any (?:update|news|progress)|what(?:'s| is) the status|are you done|is it (?:done|ready|finished)|still working)\\b",
+              "^.{0,12}(?:怎么样了|好了没|好了吗|好没好|(?:做|弄|搞)完了(?:吗|没)|(?:做|弄|搞)好了(?:吗|没)|完成了(?:吗|没)|做到哪|进度(?:怎么样|如何)|还要多久|有结果了(?:吗|没)|查到了(?:吗|没))[了吗呢啊呀?？。.!！\\s]*$"
+            ],
+            "max_words": 9
+          }
+        ],
+        "default": "request"
+      }
+    },
+    "contradict": {
+      "type": "noul",
+      "state": "Tool call objective:\n{call}\n\nUser just said:\n{user}",
+      "instructions": "Does the tool call name a different subject, place, city, day, number, or project than what the user just said? A concise paraphrase of the same request is not a contradiction. A call that drops a spoken correction, or names a different project or city, is a contradiction.",
+      "margin": 0.3,
+      "fallback": {"rules": [], "default": null}
+    },
+    "kind": {
+      "type": "choice",
+      "state": "{objective}",
+      "instructions": "What kind of work is this request?",
+      "criteria": {
+        "compute": "Arithmetic or a calculation.",
+        "research": "Weather, news, a web lookup, a price, or anything requiring fresh external information.",
+        "action": "Build or change a page, game, program, or files, or take an external action such as booking or sending.",
+        "answer": "A question the assistant can answer without tools or a long task."
+      },
+      "fallback": {
+        "rules": [
+          {"answer": "compute", "contains": ["calculate", "compute", "how much is", "times", "plus", "minus", "divided", "percent", "square root", "sum of", "计算", "算一下", "等于", "乘", "加上", "减去", "除以", "百分之", "平方根", "多少钱", "总共"]},
+          {"answer": "research", "contains": ["search", "look up", "latest", "news", "weather", "price", "stock", "today", "current", "who won", "forecast", "headline", "happening", "what's new", "搜索", "搜一下", "查一下", "查查", "最新", "新闻", "天气", "气温", "价格", "股价", "今天", "现在", "谁赢", "预报", "头条"]},
+          {"answer": "action", "contains": ["build", "write a", "make a", "create a", "code", "program", "website", "web page", "app", "game", "script", "send", "book", "schedule", "set a", "remind", "order", "turn on", "turn off", "call ", "email", "reserve", "fix the", "refactor", "implement", "做一个", "写一个", "开发", "编写", "网页", "网站", "小游戏", "游戏", "程序", "脚本", "修复", "重构", "发送", "预订", "预约", "提醒"]}
+        ],
+        "default": "answer"
+      }
+    },
+    "named": {
+      "type": "choice",
+      "state": "{user}",
+      "instructions": "Which running task is the user referring to? Each task running in a coding-agent window starts with [window N (topic)]: a window number or topic spoken by the user picks that task. Pick latest when the user names no specific task or window (for example, 'cancel that' or 'how is it going').",
+      "criteria": {
+        "latest": "The user did not name a specific task or window."
+      },
+      "fallback": {"rules": [], "default": null}
+    },
+    "targets": {
+      "type": "noul",
+      "state": "User said:\n{user}\n\nTask:\n{task}",
+      "instructions": "Is the user referring to this specific task? Answer yes when they name its window number, topic, or subject; answer no when they name a different window, project, or subject. A bare 'cancel that' does not name a specific task.",
+      "fallback": {"rules": [], "default": null}
     }
-  },
-  "named": {
-    "instructions": "Which running task is the user talking about? Each task starts with [window N (topic)] when it runs in a window: a window number or topic the user says picks that task. Pick latest when the user names no task or window, as in 'cancel that' or 'how is it going'.",
-    "latest": "The user did not name a particular task."
-  },
-  "targets": {
-    "instructions": "Is the user talking about this task? True when they name its window number, its topic, or its subject. False when they name a different window, game or subject. A bare 'cancel that' does not name a task."
-  },
-  "preempt": {
-    "type": "choice",
-    "state": "Running work:\n{running}\n\nUser just said:\n{user}",
-    "instructions": "The user spoke while work is running, before any tool call. What does this turn do to that work? Running work lists each task; a task in a work-agent window starts with [window N (topic)]. Several tasks may run at once, one per window, and a turn about one window leaves the others alone. The text is speech recognition: it may contain a wrong word or a filler; a misheard word is not a new subject.",
-    "criteria": {
-      "aside": "Small talk, thanks, a side question, or a request that does not reject the running work: new work, work for another window or a new window, or more work for a window that finished.",
-      "status": "Asks how the work is going, whether it is done, which window is doing what, or where the result is; or complains that the wrong thing is being worked on. Changes and stops nothing.",
-      "refine": "Changes or adds a detail to a running task and still wants the same outcome.",
-      "replace": "Rejects a running task outright and asks for different work instead, in the same turn. Asking for something in another window, or adding to a window, is not replace.",
-      "cancel": "Stops running work and asks for nothing else. Naming which task or window to stop is still cancel."
-    },
-    "examples": [
-      {
-        "state": "Running work:\n- [window 1 (贪吃蛇游戏)] 做一个贪吃蛇游戏\n\nUser just said:\n在2048那个窗口里加一个俄罗斯方块",
-        "answer": "aside"
-      },
-      {
-        "state": "Running work:\n- [window 2 (俄罗斯方块)] 做俄罗斯方块\n\nUser just said:\n怎么又是贪吃蛇了？",
-        "answer": "status"
-      }
-    ]
   }
 }

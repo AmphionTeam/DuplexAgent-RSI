@@ -28,6 +28,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 HOME = Path("~/.duplexagent").expanduser()
 SETTINGS = HOME / "dsh-voice.env"
+
+
 def _dsh_running() -> bool:
     """The DSH plugin started this process, or its bridge answers on localhost."""
     if os.environ.get("DUPLEX_DSH_TOKEN"):

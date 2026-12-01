@@ -2,8 +2,8 @@
 
 ``--surface pet`` starts the same server, then a borderless macOS window that
 stays above other apps. The character is a web view inside that window, so
-the user never opens a browser. qwen-audio-agent's orb is the same kind of
-window, built with Electron; this one uses the system WebKit.
+the user never opens a browser. The window is a small Swift app
+(``pet_shell/``) around the system WebKit.
 """
 
 from __future__ import annotations

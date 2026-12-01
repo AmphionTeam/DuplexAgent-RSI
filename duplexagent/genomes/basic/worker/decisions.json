@@ -1,13 +1,14 @@
 {
   "schema": "duplexagent.decisions.v1",
+  "_about": "Worker routing, window continuity, and skill selection specs. Each entry defines the state template, prompt instructions, criteria, confidence gate, examples, and fallback rules. See docs/decisions.md.",
   "decisions": {
     "route": {
       "type": "choice",
       "state": "{objective}",
-      "instructions": "Who should do this work? The text is speech recognition and may contain a wrong word. Judge the work that is asked for, not single words.",
+      "instructions": "Which backend should handle this request? The text comes from speech recognition and may contain misheard words. Judge the nature of the work requested rather than isolated keywords.",
       "criteria": {
-        "llm": "A question, a lookup, a calculation, a comparison, a summary or a short piece of writing. Nothing is created or changed on disk. Asking what code does, or how to write something, is still this.",
-        "agent": "Software work that changes files or runs programs: build, write, change, fix, refactor, test or run a program, a page, a game, a script or a project."
+        "llm": "A question, lookup, calculation, comparison, summary, or short piece of writing that requires no local file changes or command execution. Asking how code works or how to write something is still llm.",
+        "agent": "Software or workspace work that creates, edits, fixes, refactors, tests, or runs files, scripts, web pages, games, apps, or project repositories."
       },
       "min_confidence": 0.45,
       "examples": [
@@ -28,10 +29,10 @@
     "window": {
       "type": "choice",
       "state": "Request:\n{objective}\n\nOpen coding-agent window:\n{window}",
-      "instructions": "The user talks to a coding agent by voice. Does this request continue the work in the open window? The text is speech recognition and may contain a wrong word.",
+      "instructions": "The user talks to a coding agent by voice. Does this request continue the work in the open coding-agent window? The text comes from speech recognition and may contain misheard words.",
       "criteria": {
-        "continue": "It changes, extends, fixes, runs, checks or asks about what that window built or is working on, even without naming it: 'make it red', 'add a pause button', 'run the tests again', 'did it finish'.",
-        "new": "A different project or file set, or a question, lookup or chat that needs no coding agent: 'what is the weather', 'start a new project', 'write another, separate tool'."
+        "continue": "Modifies, extends, fixes, runs, verifies, or asks about what that window built or is working on—even without naming it explicitly (e.g. 'make it red', 'add a pause button', 'run the tests again').",
+        "new": "A separate project or file set, an explicit request for a new window, or a general question, lookup, or chat that does not belong to that window."
       },
       "min_confidence": 0.5,
       "examples": [
@@ -48,12 +49,30 @@
         "default": "new"
       }
     },
+    "window_pick": {
+      "type": "choice",
+      "state": "Request:\n{objective}\n\nUser said:\n{user}\n\nOpen coding-agent windows:\n{windows}",
+      "instructions": "Several coding-agent windows are open, each with its own project. Does this request continue the work in one of them? Pick a window only when the request modifies, extends, fixes, runs, or asks about that specific project by name or topic. A request for a different project is new, even if it is in the same domain.",
+      "criteria": {
+        "new": "Different work from every listed window, an explicit new-window request, or a question that needs no coding agent."
+      },
+      "min_confidence": 0.5,
+      "fallback": {
+        "rules": [],
+        "default": "new"
+      }
+    },
     "skill": {
       "type": "choice",
       "state": "{objective}",
-      "instructions": "Which one skill should handle this request?",
-      "criteria": {"none": "No tool skill fits. Answer directly."},
-      "fallback": {"rules": [], "default": null}
+      "instructions": "Which single tool skill should handle this request? Choose none if no listed tool skill is needed.",
+      "criteria": {
+        "none": "No listed tool skill applies; answer directly from model knowledge."
+      },
+      "fallback": {
+        "rules": [],
+        "default": null
+      }
     }
   }
 }

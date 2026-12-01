@@ -1,9 +1,12 @@
 """Tool environment of the demo: the shared executor plus a bilingual weather tool.
 
 ``get_weather`` here geocodes in the caller's script, resolves ``day`` (today / tomorrow /
-后天 / weekday / ISO date) against the city's local calendar and returns exactly that day,
-labelled. The shared tool geocoded ``深圳`` as an unknown city and answered without naming
-the day, which cost the worker two retries.
+day after tomorrow / weekday / ISO date, in English or Chinese) against the city's local
+calendar, and returns that specific day labelled. The shared skill (``backends/skills.get_weather``,
+used by ``env_tools.py``) has no ``day`` argument.
+
+``DEMO_ENV_TOOLS`` are offered to the speech model itself: it calls them directly and the
+session answers in place (``session.py: _run_env_call``), without a worker task.
 """
 
 from __future__ import annotations
@@ -23,12 +26,16 @@ from duplexagent.demo_qwen.env_tools import DemoToolExecutor
 DEMO_ENV_TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_weather",
-        "description": "Weather forecast for one city and one day. Call this yourself when the user asked for weather and named the city. Do not use spawn_task.",
+        "description": (
+            "某个城市某一天的天气预报。用户问天气并说了城市时，直接调用它，不要用 spawn_task；没说城市就先问，不要猜。"
+            " / Weather forecast for one city on one day. When the user asks about the weather and names the city, call this"
+            " yourself instead of spawn_task. If no city was named, ask for it; do not guess."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
-                "city": {"type": "string", "description": "city name as the user said it, e.g. 深圳 or Shenzhen"},
-                "day": {"type": "string", "description": "today | tomorrow | 后天 | a weekday | ISO date; default today"},
+                "city": {"type": "string", "description": "城市名，照用户的说法 / city name as the user said it, e.g. 深圳 or Shenzhen"},
+                "day": {"type": "string", "description": "今天 | 明天 | 后天 | 周一…周日 | YYYY-MM-DD / today | tomorrow | day after tomorrow | Monday…Sunday | YYYY-MM-DD; default today"},
             },
             "required": ["city"],
         },
@@ -52,7 +59,7 @@ _WMO = {
     85: ("snow showers", "阵雪"), 86: ("snow showers", "阵雪"), 95: ("thunderstorm", "雷阵雨"), 96: ("thunderstorm with hail", "雷阵雨伴冰雹"), 99: ("thunderstorm with hail", "雷阵雨伴冰雹"),
 }
 _DAY_WORDS = {"today": 0, "今天": 0, "今日": 0, "tonight": 0, "今晚": 0, "tomorrow": 1, "明天": 1, "明日": 1, "day after tomorrow": 2, "后天": 2, "後天": 2}
-_WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6, "周一": 0, "周二": 1, "周三": 2, "周四": 3, "周五": 4, "周六": 5, "周日": 6, "星期一": 0, "星期二": 1, "星期三": 2, "星期四": 3, "星期五": 4, "星期六": 5, "星期日": 6, "星期天": 6}
+_WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6, "周一": 0, "周二": 1, "周三": 2, "周四": 3, "周五": 4, "周六": 5, "周日": 6, "周天": 6, "星期一": 0, "星期二": 1, "星期三": 2, "星期四": 3, "星期五": 4, "星期六": 5, "星期日": 6, "星期天": 6}
 
 
 def _resolve_day(day: str, today: dt.date) -> tuple[int, str]:
@@ -74,7 +81,7 @@ _GEO_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
 
 
 class QwenDemoTools(DemoToolExecutor):
-    """Same five tools, own workspace root (``runs/demo_qwen/workspaces``), bilingual weather."""
+    """The shared executor (calculate, web_search, get_news) with the bilingual ``get_weather``."""
 
     async def tool_get_weather(self, a: dict[str, Any], call_id: str) -> str:
         city = str(a.get("city", "")).strip()
@@ -88,7 +95,7 @@ class QwenDemoTools(DemoToolExecutor):
             except _CityUnknown as exc:
                 last = {"error": f"unknown city {city}", "hint": str(exc)}
                 break
-            except Exception as exc:  # Open-Meteo occasionally times out from here
+            except Exception as exc:  # Open-Meteo occasionally times out
                 last = {"error": f"weather_unavailable:{type(exc).__name__}"}
                 await asyncio.sleep(0.5)
         return json.dumps(last, ensure_ascii=False)
@@ -104,7 +111,7 @@ class QwenDemoTools(DemoToolExecutor):
                     g = (geo.json().get("results") or [None])[0]
                 if not g:
                     raise _CityUnknown("try the city's English name")
-                _GEO_CACHE[(city.lower(), lang)] = g  # Open-Meteo round trips are slow from here (4-14 s measured)
+                _GEO_CACHE[(city.lower(), lang)] = g  # geocoding round trips can take several seconds
             wx = await client.get(
                 "https://api.open-meteo.com/v1/forecast",
                 params={

@@ -201,12 +201,12 @@ objective**:
   per candidate, but let it address as many signatures as the evidence justifies. Span the
   candidates conservative -> bold (fix the two biggest rows -> fix every row you can explain ->
   restructure).
-- In `rationale.json` add `"addresses": ["cause|module|dynamic", ...]` - the signature keys you
+- In each candidate set `"addresses": ["cause|module|dynamic", ...]` - the signature keys you
   expect to shrink. Gate A reports the before/after count of each; it is not enforced.
 - **Gate A** is the paired rule in the contract above (`wins > losses`, no cause
   regression, principles). Which rows moved is reported in `detail.moved` and
   `addressed_delta`, not required. The best `wins - losses` goes to **Gate B**
-  (`wins >= losses` on the sealed pool).
+  (`wins >= losses` on the protect pool, which you never see).
 - Do not "fix" a signature by gaming its measurement (e.g. lengthening an acknowledgement so it
   outlasts a timing window): the scorer is protected code and such tricks are reverted.
 - `frontend_perception|frontend|*` rows are not listed: nothing in the genome fixes the microphone.
@@ -218,7 +218,7 @@ objective**:
 - The **candidates must differ in mechanism**, not in dose: three candidates that all rewrite the
   same routing paragraph are one experiment run three times. A candidate that is the union of two
   others (c3 = c1 + c2) is rejected before it is run. Prefer: one small, surgical candidate on the
-  best-evidenced harness-side signature (a one-file code change like an Intake rule is ideal), one
+  best-evidenced harness-side signature (one `decision_edit` or one config key is ideal), one
   on a different module / signature, and only then a broader one.
 """
 
@@ -361,44 +361,88 @@ class DirectoryEditor:
         rd = ctx.archive.round_dir(ctx.round_no)
         (rd / "request.md").write_text(build_request(ctx), encoding="utf-8")
         out: list[CandidatePatch] = []
+        unread: list[str] = []
         cdir = rd / "candidates"
         if cdir.exists():
             for pj in sorted(cdir.glob("*/patch.json")):
                 try:
                     out.append(CandidatePatch.model_validate_json(pj.read_text(encoding="utf-8")))
-                except Exception:
-                    continue
+                except Exception as exc:
+                    unread.append(f"{pj.relative_to(rd)}: {type(exc).__name__}: {str(exc)[:300]}")
+        if unread:
+            (rd / "proposer_error.txt").write_text("patch.json files that are not a CandidatePatch (skipped):\n" + "\n".join(unread) + "\n", encoding="utf-8")
         return out
 
 
 class LLMEditor:
     name = "llm"
 
-    def __init__(self, *, model: str | None = None, base_url: str | None = None, api_key: str | None = None, temperature: float = 0.4, timeout_s: float = 180.0) -> None:
+    def __init__(self, *, model: str | None = None, base_url: str | None = None, api_key: str | None = None, temperature: float = 0.4, timeout_s: float = 300.0) -> None:
         self.model = model or os.environ.get("DUPLEXAGENT_PROPOSER_MODEL") or os.environ.get("DUPLEXAGENT_BACKEND_MODEL") or "anthropic/claude-sonnet-4.5"
         self.base_url = (base_url or os.environ.get("DUPLEXAGENT_PROPOSER_BASE_URL") or os.environ.get("DUPLEXAGENT_BACKEND_BASE_URL") or "https://openrouter.ai/api/v1").rstrip("/")
         self.api_key = api_key or os.environ.get("DUPLEXAGENT_PROPOSER_API_KEY") or os.environ.get("DUPLEXAGENT_BACKEND_API_KEY") or os.environ.get("OPENROUTER_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
+        self._key_resolved = bool(self.api_key)
         self.temperature = temperature
         self.timeout_s = timeout_s
         self.name = f"llm/{self.model}"
+
+    def _ensure_key(self) -> None:
+        """The proposer uses the text model's key file when no proposer key is set."""
+        if self._key_resolved:
+            return
+        self._key_resolved = True
+        if self.api_key:
+            return
+        from duplexagent.backends.providers import resolve_provider
+
+        named = os.environ.get("DUPLEXAGENT_KEY_FILE", "").strip()
+        key_file = named or str(Path(__file__).resolve().parents[3] / "secrets" / "openrouter.key")
+        self.api_key = resolve_provider(base_url=self.base_url, key_file=key_file).api_key
 
     async def complete(self, request: str) -> str:
         """One chat completion (OpenAI-compatible). Overridable for tests / other providers."""
         import httpx
 
-        body = {"model": self.model, "temperature": self.temperature, "max_tokens": 8000, "messages": [{"role": "system", "content": "You are a careful software engineer improving a speech-agent harness. Output only JSON."}, {"role": "user", "content": request}]}
+        self._ensure_key()
+        # DeepSeek reasons by default and can exhaust the token budget before emitting JSON.
+        body = {
+            "model": self.model,
+            "temperature": self.temperature,
+            "max_tokens": 8000,
+            "reasoning": {"enabled": False},
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are the Harness Editor for Duplex-Harness-RSI, a careful systems engineer improving "
+                        "a full-duplex voice-agent harness strictly within its declared genome surfaces and frozen "
+                        "principles (P1-P6). Return ONLY a valid JSON array of CandidatePatch objects—no markdown "
+                        "fences, no surrounding prose."
+                    ),
+                },
+                {"role": "user", "content": request},
+            ],
+        }
         async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout_s)) as client:
             r = await client.post(f"{self.base_url}/chat/completions", headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}, json=body)
             r.raise_for_status()
-            return (((r.json().get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
+            msg = ((r.json().get("choices") or [{}])[0]).get("message") or {}
+            content = str(msg.get("content") or "").strip()
+            if not content:
+                content = str(msg.get("reasoning") or msg.get("reasoning_content") or "").strip()
+            if not content:
+                raise RuntimeError(f"empty completion (message keys: {sorted(k for k in msg if k != 'reasoning')})")
+            return content
 
     async def propose(self, ctx: EditorContext) -> list[CandidatePatch]:
         req = build_request(ctx)
         rd = ctx.archive.round_dir(ctx.round_no)
         (rd / "request.md").write_text(req, encoding="utf-8")
         try:
+            if type(self).complete is LLMEditor.complete:
+                self._ensure_key()
             if not self.api_key and type(self).complete is LLMEditor.complete:
-                raise RuntimeError("no API key (set DUPLEXAGENT_PROPOSER_API_KEY)")
+                raise RuntimeError("no API key (set DUPLEXAGENT_PROPOSER_API_KEY or DUPLEXAGENT_KEY_FILE)")
             content = await self.complete(req)
         except Exception as exc:
             (rd / "proposer_error.txt").write_text(f"{type(exc).__name__}: {exc}", encoding="utf-8")
@@ -407,8 +451,12 @@ class LLMEditor:
         patches = parse_patches(content, ctx.round_no, proposer=self.name, module=ctx.diagnosis.target_module, signature=ctx.diagnosis.target_signature.key)
         if patches:
             return patches
-        # measured: x-ai/grok-4.7 answered the request with a plan in prose and no JSON
-        repair = f"{req}\n\n## Your previous reply\n{content[:2000]}\n\nThat reply contained no JSON array of CandidatePatch objects. Reply now with only that JSON array: no prose, no plan."
+        # Some models answer with a prose plan instead of JSON; run one strict repair turn.
+        repair = (
+            f"{req}\n\n## Your previous reply\n{content[:2000]}\n\n"
+            "Your previous reply did not contain a valid JSON array of CandidatePatch objects. "
+            "Respond now with ONLY that JSON array—no prose, no explanation, and no extra keys."
+        )
         try:
             content = await self.complete(repair)
         except Exception as exc:
@@ -557,7 +605,7 @@ class HeuristicEditor:
         for did, cs in sorted(cases.items()):
             by_answer: dict[str, list[str]] = {}
             for c in cs[:8]:
-                phrase = " ".join(re.findall(r"[a-z0-9']+", c["state"].lower()))
+                phrase = " ".join(re.findall(r"[\w']+", c["state"].lower()))
                 if phrase and phrase not in by_answer.setdefault(c["want"], []):
                     by_answer[c["want"]].append(phrase)
             rules = [{"answer": ans, "regex": ["^\\W*" + "\\W+".join(re.escape(w) for w in p.split()) + "\\W*$" for p in phrases], "note": "whole-utterance match taken from failing runs"} for ans, phrases in sorted(by_answer.items())]
@@ -622,7 +670,8 @@ class HeuristicEditor:
 
 
 def _norm_words(text: str) -> str:
-    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+    """Letters and digits of any script: a Mandarin control turn must not normalise to ''."""
+    return " ".join(re.findall(r"[^\W_]+", text.lower()))
 
 
 _SELECTIVITY_SECTION = """## Speech that is not for you

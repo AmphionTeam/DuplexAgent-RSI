@@ -20,6 +20,7 @@ env-overridable:
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -29,6 +30,7 @@ from duplexagent.live.config import LiveConfig
 _PKG = Path(__file__).resolve().parent
 _REPO = _PKG.parent.parent
 _SECRETS = _REPO / "secrets"
+_KEY_PARAM = re.compile(r"((?:[?&](?:api_)?key=)|(?:bearer\s+))[^\s&\"']+", re.IGNORECASE)
 
 
 def _env_path(name: str, default: str) -> Path:
@@ -75,6 +77,20 @@ class DemoQwenConfig:
     def speech_key(self) -> str:
         return self.provider().api_key()
 
+    def speech_key_hint(self) -> str:
+        p = self.provider()
+        return f"set {' or '.join(p.key_env)}, or put the key in secrets/{p.key_file}" + (f" (get one at {p.key_url})" if p.key_url else "")
+
+    def redact(self, text: str) -> str:
+        """Error text with every configured key masked, before it reaches a log, a trace or the browser.
+
+        Gemini takes its key in the websocket URL, and some connection errors quote the URL."""
+        out = _KEY_PARAM.sub(r"\1***", str(text))
+        for secret in (self.speech_key(), self.live.api_key(), self.bocha_key()):
+            if len(secret) >= 8:
+                out = out.replace(secret, "***")
+        return out
+
     # harness / UI
     genome: Path = field(default_factory=lambda: _env_path("DUPLEXAGENT_QDEMO_GENOME", str(_PKG.parent / "genomes" / "qwen_realtime")))
     static_dir: Path = field(default_factory=lambda: _PKG / "static")
@@ -88,9 +104,9 @@ class DemoQwenConfig:
     # the harness memory's recovery text. A renewal is attempted at most this often.
     renew_min_interval_s: float = 3.0
     renew_max_attempts: int = 4
-    # DashScope closes a session after 180 s without a response (measured: error
-    # response_idle_timeout at 182 s, socket close 10 s later). The bridge renews pre-emptively at
-    # this age when nothing is going on, so the user never meets the dead window.
+    # DashScope closes a session after about 180 s without a response (error
+    # response_idle_timeout, then the socket closes some seconds later). The bridge renews
+    # pre-emptively at this age when nothing is going on, so the user never meets the dead window.
     idle_renew_s: float = 165.0
     bocha_key_file: Path = field(default_factory=lambda: _env_path("DUPLEXAGENT_DEMO_BOCHA_KEY", str(_SECRETS / "bocha.key")))
     workspace_root: Path = field(default_factory=lambda: _env_path("DUPLEXAGENT_QDEMO_WORKSPACE", str(_REPO / "runs" / "demo_qwen" / "workspaces")))

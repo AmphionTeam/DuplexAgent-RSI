@@ -158,7 +158,7 @@ async def run_scenario_live(
                 error = f"event_stream_ended:{type(exc).__name__}:{str(exc)[:120]}" if exc else "event_stream_ended"
                 break
             last_activity = max(trace.rows[-1]["t_ms"] if trace.rows else 0, frontend._last_agent_audio_ms)
-            busy = bool(session.ledger.active_tasks()) or any(not t.done() and not t.get_name().startswith("progress") for t in session._bg)
+            busy = bool(session.ledger.active_tasks()) or session._deciding > 0 or any(not t.done() and not t.get_name().startswith("progress") for t in session._bg)
             t_last_out = max((c.t_ms for c in session.commands if c.type in ("handoff_result", "inject_context")), default=-1)
             spoke_since_out = t_last_out >= 0 and any(r["stream"] == "frontend" and r["kind"] == "agent_speech_started" and r["t_ms"] >= t_last_out for r in trace.rows)
             awaiting_reply = t_last_out >= 0 and not spoke_since_out and now - t_last_out < cfg.reply_grace_ms
@@ -167,7 +167,10 @@ async def run_scenario_live(
                 t_last_user = max((r["t_ms"] for r in trace.rows if r["stream"] == "frontend" and (r["kind"] == "user_speech_stopped" or (r["kind"] == "user_transcript" and r.get("final")))), default=-1)
                 reacted = t_last_user >= 0 and any(r["stream"] == "frontend" and r["kind"] in ("agent_handoff", "agent_handoff_partial", "agent_speech_started") and r["t_ms"] >= t_last_user for r in trace.rows)
                 awaiting_turn = t_last_user >= 0 and not reacted and now - t_last_user < cfg.turn_reply_grace_ms
-            if now - t_audio_end >= min_after and not busy and not frontend._agent_speaking and now - last_activity >= cfg.hangover_ms and not awaiting_reply and not awaiting_turn:
+            # the frontend's turn detector may still be on the user's turn long after the audio ended.
+            # audio held during session setup is a fixed delay, not a queue that has to empty
+            user_open = bool(getattr(frontend, "_user_speaking", False))
+            if now - t_audio_end >= min_after and not busy and not frontend._agent_speaking and not user_open and now - last_activity >= cfg.hangover_ms and not awaiting_reply and not awaiting_turn:
                 break
             if now - t_audio_end > cfg.max_after_audio_ms:
                 error = "timeout"
@@ -187,7 +190,7 @@ async def run_scenario_live(
         except Exception as exc:
             trace.log(clock.now_ms(), "live", "close_error", error=str(exc)[:200])
             trace.close()
-    timing.update({"audio_deltas": frontend.n_audio_deltas, "voiced_deltas": frontend.n_voiced_deltas, "agent_audio": capture.summary(), "backend_calls": len(getattr(backend, "calls", []))})
+    timing.update({"audio_deltas": frontend.n_audio_deltas, "agent_audio": capture.summary(), "backend_calls": len(getattr(backend, "calls", []))})
     if agent_wav_path is not None and capture.chunks:
         write_wav(agent_wav_path, capture.render(timing.get("t_end_ms", clock.now_ms())), cfg.audio_rate)
     outcome: Outcome | None = None

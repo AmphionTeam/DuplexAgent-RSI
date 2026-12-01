@@ -14,6 +14,8 @@ from typing import Any
 
 import httpx
 
+from duplexagent.backends.providers import PROVIDERS, resolve_provider
+
 _OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -63,7 +65,7 @@ _GEO_CACHE: dict[str, dict[str, Any] | None] = {}
 
 
 async def _geocode(client: httpx.AsyncClient, city: str) -> dict[str, Any] | None:
-    """Open-Meteo geocoding in the name's own script (``上海`` is unknown to the English index)."""
+    """Run Open-Meteo geocoding in the city name's own script (non-Latin names may miss the English index)."""
     if city.lower() in _GEO_CACHE:
         return _GEO_CACHE[city.lower()]
     g = None
@@ -160,8 +162,21 @@ async def web_search(arguments: dict[str, Any]) -> str:
         return json.dumps({"error": f"search_unavailable:{type(exc).__name__}", "query": query})
 
 
+def _openrouter_key() -> str:
+    """``OPENROUTER_API_KEY``, else the backend's key when the backend is OpenRouter itself:
+    ``DUPLEXAGENT_BACKEND_API_KEY`` may belong to another vendor and must not be sent here."""
+    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if key:
+        return key
+    try:
+        backend_url = resolve_provider().base_url
+    except ValueError:
+        return ""
+    return os.environ.get("DUPLEXAGENT_BACKEND_API_KEY", "").strip() if backend_url == PROVIDERS["openrouter"].base_url else ""
+
+
 async def _search_openrouter(query: str) -> str:
-    key = os.environ.get("OPENROUTER_API_KEY") or os.environ.get("DUPLEXAGENT_BACKEND_API_KEY") or ""
+    key = _openrouter_key()
     if not key.strip():
         return json.dumps({"error": "search_unavailable:no_api_key (TAVILY_API_KEY or OPENROUTER_API_KEY)", "query": query})
     model = os.environ.get("DUPLEXAGENT_SEARCH_MODEL", "").strip() or "perplexity/sonar"

@@ -37,7 +37,8 @@ def default_windows_path() -> Path:
 _ZH_DIGITS = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
 _NUMBER = re.compile(r"(?:window|win|窗口|第|号|#|no\.?)\s*([0-9]+|[一二两三四五六七八九十])|([0-9]+|[一二两三四五六七八九十])\s*(?:号|个)?\s*(?:窗口|window)", re.I)
 _EN_DIGITS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
-# "窗口2" / "2号窗口" / "第二个窗口" / "window two"; not "一个窗口" or "two windows", which count
+# Matches explicit numbered window references (e.g. "window 2", "window two", or their
+# Chinese equivalents), excluding plural counts such as "two windows".
 _SPOKEN_NUMBER = re.compile(
     r"\bwindow\s*(?:number\s*|no\.?\s*|#\s*)?([0-9]+|one|two|three|four|five|six|seven|eight|nine|ten)\b"
     r"|窗口\s*([0-9]+|[一二两三四五六七八九十])(?![0-9直下样起些点共])"
@@ -64,11 +65,11 @@ class AgentWindow:
     task_id: str = ""  # the task this window last worked for
     state: str = "idle"  # idle | running | failed | stopped
     turns: list[dict[str, Any]] = field(default_factory=list)
-    label: str = ""  # what the user calls it: "贪吃蛇游戏", "the Tetris game"
+    label: str = ""  # short topic label, e.g. "snake game" or "the Tetris game"
 
     @property
     def display(self) -> str:
-        """``window 2 (2048小游戏)``: the number to address it by and what it is."""
+        """Format ``window 2 (2048 game)``: the addressable number paired with its topic."""
         return f"{self.name} ({self.label})" if self.label else self.name
 
     def view(self, now: float | None = None) -> dict[str, Any]:
@@ -137,8 +138,9 @@ class WindowRegistry:
         return [w.view(now) for w in sorted(self.windows, key=lambda w: -w.updated)]
 
     def by_number(self, text: str) -> AgentWindow | None:
-        """The window a sentence names by number ("停掉窗口2", "window two"), or None. Unlike
-        ``find`` a bare number or "第二" is not enough: it must be said with "window"."""
+        """Return the window explicitly named by number (e.g. "stop window 2", "window two"),
+        or None. Unlike ``find``, a bare number or ordinal is not enough—it must be paired with
+        the word "window" (in English or Chinese)."""
         m = _SPOKEN_NUMBER.search(text or "")
         if not m:
             return None
@@ -245,22 +247,22 @@ _CLAUSE = re.compile(r"[，,。.！!？?；;\n]")
 
 
 def label_of(text: str) -> str:
-    """A short name for a window from the request that opened it: "你能开一个新窗口吗？做一个
-    2048小游戏。" -> "2048小游戏". Users name windows by the thing being made, so the object
-    of the first work verb is kept; failing that, the first clause."""
+    """Derive a short topic label from the opening request (e.g. "Can you open a new window?
+    Build a 2048 game." -> "2048 game"). Uses the object of the first concrete work verb,
+    falling back to the first clause."""
     t = " ".join(str(text or "").split())
     for m in _VERB.finditer(t):
         obj = _short(_CLAUSE.split(t[m.end():], maxsplit=1)[0])
-        # "写一份小代码，做一个俄罗斯方块" names the thing in the second verb, not the first
+        # Skip vague lead-in objects like "some code" so the concrete second clause wins.
         if len(obj) >= 2 and _bare(obj) not in _VAGUE_OBJECTS:
             return obj[:12] if _CJK.search(obj) else " ".join(obj.split()[:5])[:40]
     first = _short(_CLAUSE.split(t, maxsplit=1)[0]) or t
     return first[:12] if _CJK.search(first) else " ".join(first.split()[:5])[:40]
 
 
-# the object of a request that says nothing about which work it is
+# Generic nouns that carry no distinguishing topic on their own.
 _VAGUE_OBJECTS = {"代码", "程序", "东西", "项目", "工作", "任务", "事情", "事", "活", "demo", "code", "program", "app", "thing", "something", "project", "task"}
-# where the thing ends and the question about it begins: "PhD的算法课程应该怎么学" -> "PhD的算法课程"
+# Strip trailing question/conjunction tails so only the subject noun phrase remains.
 _QUESTION_TAIL = re.compile(r"(?:应该|应当|该|要|能|可以)?(?:怎么|怎样|如何|为什么|是什么|有哪些|有什么|好不好|行不行).*$|\s+(?:and|so|then|that|which)\b.*$", re.I)
 
 
@@ -270,7 +272,7 @@ def _short(obj: str) -> str:
 
 
 def _bare(obj: str) -> str:
-    """"一份小代码" -> "代码": the noun with its size and count words off."""
+    """Strip leading quantifiers and size adjectives (e.g. "a small demo" -> "demo")."""
     low = re.sub(r"^(?:一|两|几)?(?:份|个|段|款|点|些)?(?:小|简单的?|新的?|small|simple|new|little|quick)?\s*", "", obj.strip().lower())
     return re.sub(r"^(?:a|an|the|some)\s+", "", low).strip()
 
@@ -279,7 +281,7 @@ _AGENT_WORDS = {"cursor": "cursor", "codex": "codex", "claude": "claude", "dsh":
 
 
 def _pieces(text: str) -> set[str]:
-    """Words and Chinese character pairs: enough to match "the snake game one" or "贪吃蛇那个"."""
+    """Extract English words and Chinese character bigrams for fuzzy topic matching."""
     low = (text or "").lower()
     out = {w for w in _WORD.findall(low)}
     for run in _CJK.findall(low):

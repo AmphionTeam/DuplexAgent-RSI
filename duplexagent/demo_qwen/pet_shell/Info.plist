@@ -17,6 +17,6 @@
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSMicrophoneUsageDescription</key>
-  <string>浮窗需要麦克风才能和你对话。</string>
+  <string>DuplexAgent needs microphone access to talk with you.</string>
 </dict>
 </plist>

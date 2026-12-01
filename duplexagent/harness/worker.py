@@ -130,7 +130,15 @@ class Worker(WorkerModule):
             "llm": "A question, a lookup, a calculation, a summary or a short piece of writing. No files are created or changed.",
             "agent": "Software work: build, write, change, fix or run a program, a page, a game, a script or files in a project.",
         },
-        "fallback": {"default": "llm"},
+        # without a reachable decision model these rules alone decide whether a coding agent is used
+        "fallback": {
+            "rules": [
+                {"answer": "agent", "regex": ["\\b(?:build|create|make|write|implement|code|develop)\\b.{0,40}\\b(?:app|game|page|website|web ?site|program|script|tool|project|function|component|server|cli|api)\\b"]},
+                {"answer": "agent", "regex": ["\\b(?:fix|debug|refactor|run|rerun|add|update|change)\\b.{0,40}\\b(?:bug|tests?|code|repo|repository|build|script|function|file|files|page|app|game)\\b"]},
+                {"answer": "agent", "contains": ["做一个", "写一个", "开发", "编写", "网页", "网站", "小游戏", "程序", "脚本", "代码", "修复", "重构"]},
+            ],
+            "default": "llm",
+        },
     }
 
     _WINDOW_DEFAULT = {
@@ -138,7 +146,14 @@ class Worker(WorkerModule):
         "state": "Request:\n{objective}\n\nOpen coding-agent window:\n{window}",
         "instructions": "Does this request continue the work in the open coding-agent window?",
         "criteria": {"continue": "It changes, extends, fixes, runs or asks about that window's work.", "new": "Different work, or a question that needs no coding agent."},
-        "fallback": {"default": "new"},
+        # one window is open and the decision model is silent: a change continues it, a new project does not
+        "fallback": {
+            "rules": [
+                {"answer": "new", "regex": ["\\b(?:new project|new window|start over|from scratch)\\b", "新开", "新的?项目", "另一个程序", "另外写"]},
+                {"answer": "continue", "regex": ["\\b(?:add|change|update|fix|make it|also|instead|keep|save|store)\\b", "再|加上|加一个|改成|改一下|不要|优先级|截止|保存|关掉|打开|还在|持久"]},
+            ],
+            "default": "new",
+        },
     }
 
     _WINDOW_PICK_DEFAULT = {
@@ -171,7 +186,7 @@ class Worker(WorkerModule):
         cues = list(agent_cfg.get("named_cues", _AGENT_CUES)) + _agent_name_cues(ctx.extra.get("agents") or [])
         cue = next((c for c in cues if c and c.lower() in said), "")
         if cue:
-            # "用 agent 做" / "让 cursor 写": the user chose who does it
+            # Explicit agent request (e.g. "ask cursor to write..."); user picked who runs it.
             ctx.decide("worker", "route_window", rule="agent_named", cue=cue, **ref)
             return "agent", hint
         return None
@@ -220,7 +235,7 @@ class Worker(WorkerModule):
         brief = (self.agent_brief or _DEFAULT_AGENT_BRIEF).strip().replace("{language}", lang).replace("{max_words}", str(spec.constraints.get("max_words", 60)))
         parts = [f"Task: {spec.objective}"]
         if spec.relation.kind == "refine":
-            parts.append("This corrects or adds to the task you were already working on in this workspace; your earlier run was stopped so you can take it into account. Keep what still applies and change only what the correction asks for.")
+            parts.append("This corrects or adds to work already in this workspace; an earlier run was stopped so you can take it into account. Lines that start with 'Earlier request, now corrected:' are the history, newest first. Keep every requirement in that history that this correction does not contradict, including additions from earlier rounds. Change only what the correction asks for. Do not drop an earlier addition because this message does not repeat it.")
         elif hint.get("window") and hint.get("window") != "new":
             parts.append("This continues your earlier work in this conversation and workspace.")
         if spec.settled_asr and spec.settled_asr.strip().lower() != spec.objective.strip().lower():
@@ -266,7 +281,7 @@ class Worker(WorkerModule):
     def parse_response(self, spec: TaskSpec, raw: dict[str, Any], latency_ms: int) -> WorkerResult:
         if raw.get("error"):
             return WorkerResult(task_id=spec.task_id, version=spec.version, status="error", error=str(raw["error"]), latency_ms=latency_ms, raw=raw)
-        content = raw.get("content", "")
+        content = raw.get("content") or ""
         obj = _extract_json(content) if isinstance(content, str) else (content if isinstance(content, dict) else {})
         spoken = str(obj.get("spoken_answer") or "").strip()
         # the model may emit "sources": null / a bare string; never let the result parser raise
@@ -277,7 +292,7 @@ class Worker(WorkerModule):
             srcs = []
         if not spoken:
             # fall back to plain text content so the user still gets an answer
-            spoken = _first_sentences(str(content), int(spec.constraints.get("max_words", 60)))
+            spoken = _first_sentences(content if isinstance(content, str) else "", int(spec.constraints.get("max_words", 60)))
             if not spoken:
                 return WorkerResult(task_id=spec.task_id, version=spec.version, status="error", error="empty_backend_answer", latency_ms=latency_ms, raw=raw)
         return WorkerResult(
@@ -302,7 +317,7 @@ _NAME_NOISE = {"app", "cli", "desktop", "agent", "code"}
 
 
 def _window_desc(w: Any, now: float) -> str:
-    """``window 2 (2048小游戏): 做一个2048小游戏 (idle, 3 min) last: 加了计分``"""
+    """Format a window summary: ``window 2 (2048 game): build a 2048 game (idle, 3 min) last result: added score``."""
     idle = max(0, int((now - w.updated) // 60))
     last = w.turns[-1] if w.turns else {}
     did = str(last.get("prompt") or w.title or "")[:140]
@@ -318,9 +333,9 @@ def _agent_name_cues(names: list[str]) -> list[str]:
         out += [n] + [p for p in re.split(r"[-_\s]+", n) if len(p) >= 3 and p not in _NAME_NOISE]
     return list(dict.fromkeys(out))
 
-_DEFAULT_AGENT_BRIEF = """You are the coding agent behind a real-time voice assistant. The assistant is talking to the user and handed you one task. Do it in the current directory.
+_DEFAULT_AGENT_BRIEF = """You are the coding agent behind a real-time voice assistant. The assistant is talking live to the user and has delegated one software task to you. Work strictly inside the current directory.
 
-When you are done, end your final message with one line that starts with `SPOKEN:` followed by what the assistant should say to the user: one or two short plain sentences in {language}, under {max_words} words, conclusion first, no markdown, no file paths, no code."""
+When finished, end your final message with a single line starting with `SPOKEN:` followed by what the assistant should say to the user: one or two short plain sentences in {language}, under {max_words} words, conclusion first, with no markdown, no file paths, and no code."""
 
 
 def _skill_blurb(skill: dict[str, Any]) -> str:

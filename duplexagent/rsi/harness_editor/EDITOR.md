@@ -3,8 +3,14 @@
 You are the only learned component of the RSI loop and the only one allowed to
 change the harness. Observe, diagnose, execute, the two gates and the repair
 archive are fixed scripts. In code this role is the `proposer`. Gate A is the
-development gate (`wins > losses`), Gate B the protection gate
-(`wins >= losses`).
+development gate (`wins > losses` on the round's dev pool), Gate B the
+protection gate (`wins >= losses` on the protect pool, which you never see).
+
+**Sealed data.** `pools/protect.jsonl`, `pools/sealed.jsonl`, any `_sealed/`
+directory, and the protect / sealed splits of a content bank are off limits.
+Do not open, search or summarise them, even when your tools can reach them;
+`VISIBLE.md` in the archive lists what you may read. Evidence comes from the
+dev pool's traces only.
 
 ## The first place to look: decision surfaces
 
@@ -55,7 +61,8 @@ One entry:
   every line and drop an answer the module should never get, never invent one.
 - **examples** are worked states with their answers. The cheapest, most local fix
   for a misjudged turn; take the state from the failing `jev` row, never from a
-  scenario file.
+  scenario file. Pools include Mandarin turns (`delegate.multilingual`): an
+  example or rule written only in English does not cover them.
 - **min_confidence / margin** gate the model's answer. Below the gate the row is
   `kept=false` and the fallback decides.
 - **fallback** is declared, ordered rules (`starts_with`, `contains`, `regex`,
@@ -164,7 +171,7 @@ The request says which level produced the evidence.
   `rounds/rNNN/traces/`. Read it like a filesystem: `grep` a config key in
   `*/diff.md` before proposing it again; `cat` the rationale of the closest
   prior attempt and its gate-A reasons. Protect-pool contents and gate-B
-  details are sealed and never shown.
+  details are sealed: `gateB.json` holds PASS or FAIL and nothing else.
 
 ## What you must produce
 
@@ -185,7 +192,10 @@ One or more **candidates**, each a `patch.json` matching `CandidatePatch`:
 }
 ```
 
-`module` is a primary module, not a fence. `addresses` lists the signature keys
+`module` is a primary module, not a fence, but it must be one of `policy`,
+`intake`, `hold`, `worker`, `deliver`, `memory`, `assist`, `conductor`.
+`candidate_id` names the candidate's directory: letters, digits, `.`, `_`, `-`
+(the loop renames anything else). `addresses` lists the signature keys
 you expect to shrink; the gate reports them and does not require them. `ops` may
 `write`, `delete`, `json_merge` or `decision_edit` **any declared surface of any module** —
 a candidate may change several modules when the hypothesis needs it (e.g.
@@ -195,11 +205,28 @@ is recorded (`manifest.candidate_modules`) and the full text diff is archived
 Prefer the smallest change that tests the hypothesis; a multi-module patch
 should still have *one* hypothesis.
 
+What each op does, and what validation rejects before anything runs:
+
+- `write` replaces the whole file with `content`. `delete` removes a file;
+  deleting `code/<module>.py` reverts to the package default, and
+  `config.json` / `manifest.json` cannot be deleted.
+- `json_merge` applies only to a `.json` file holding an object. It is
+  **shallow**: a top-level key in `merge` replaces that key's whole value
+  (send the full nested object, e.g. the whole `receipt_template`), and
+  `null` deletes the key.
+- Several ops on one file apply in order. `manifest.json` is not a surface.
+- Rejected: a path outside the declared surfaces or with `..`; invalid JSON;
+  a `tools.json` without a delegation tool; a file over 64 KB; anything that
+  looks like a key; and, in data files, the scenario field names
+  `objective_contains`, `expected_path`, `terminal_cause`, `mcq_letter` or the
+  sealed pool file names (P6).
+
 Code overrides go to `code/<module>.py` and must define a subclass of that
 module's base (`duplexagent.harness.base.<Module>Module`) or of its default
 class (`from duplexagent.harness.deliver import Deliver`). Overrides may
 import `duplexagent.core`, `duplexagent.harness.*` and the standard library —
-never `duplexagent.sim` or `duplexagent.rsi`.
+never `duplexagent.sim` or `duplexagent.rsi` — and may not use `subprocess`,
+`socket`, `os.system`, `eval`, `exec`, `__import__`, `shutil.rmtree` or `open(`.
 
 ## Frozen principles (a candidate violating any is rejected)
 
@@ -217,6 +244,36 @@ never `duplexagent.sim` or `duplexagent.rsi`.
 - **P6** Nothing derived from scenario expectations or sealed pools may enter
   a frontend payload; do not write scenario-specific strings into the genome.
 
+## Measured on a live speech model
+
+These are failure modes a scripted frontend will not show. A candidate aimed at a
+live round should prefer them to another wording of a fallback rule. On a sim
+round they are context only: edit the decision or the timing the trace shows.
+
+- The model reads a tool-output note aloud and drops the result. A fast task
+  returns before the acknowledgement is spoken; the two `response.create`
+  instructions then collapse into one reply, and "do not state the result"
+  wins. Fix this in `policy/session.json`: `handoff_response.instructions`
+  must instruct the model to relay any message already starting with
+  `[TASK RESULT]` or `[TASK FAILED]` instead of acknowledging it, and
+  `result_response.instructions` must state that the text after that prefix
+  is the only thing to speak. The receipt `note` must not contain a phrase
+  someone could read verbatim. Never embed a canned spoken utterance in the
+  tool output (such as a `say` field or a hardcoded acknowledgement phrase):
+  the scripted frontend copies `say`, whereas a live realtime model may read
+  every string aloud.
+- Repeated changes to one piece of work. While it runs, `refine_task` carries
+  only the new constraint; the harness keeps the history under
+  `Earlier request, now corrected:`. After it has finished, the next change is
+  `spawn_task` with that window, not a new window and not a bare new task.
+  The coding agent's brief is `worker/agent.md`: it must keep earlier
+  requirements the newest sentence does not repeat, and its `SPOKEN:` line
+  must report what changed this time.
+- A gesture tool whose description includes "think" (or its equivalent in
+  another language) steals knowledge questions (turning a weather query into
+  a thinking pose). Make clear that a body-action tool is only for explicit
+  requests to perform a physical gesture.
+
 ## How to work
 
 1. Read the evidence. Locate *where in the decision chain* the failure
@@ -228,20 +285,22 @@ never `duplexagent.sim` or `duplexagent.rsi`.
    informative thing in the archive.
 3. State a falsifiable hypothesis: "when X, the harness does Y; doing Z
    instead removes the signature without regressing W".
-4. Propose 2–3 candidates spanning conservative → bold (data-only tweak →
-   multi-surface change → code override).
-5. Do not over-fit: the round pool is re-curated every round (a fixed core
-   plus a weighted sample plus a few new items around your failures), and
-   gate B runs on a protect pool you never see. Frontend-specific wording
-   should be justified by a trace, not by a scenario.
+4. Propose as many candidates as the request asks for (default 3), spanning
+   conservative → bold (data-only tweak → multi-surface change → code
+   override).
+5. Do not overfit: the dev pool can grow with new items around your failures
+   (and with `--pool-size` it is re-drawn every round from a fixed core plus
+   a weighted sample), and Gate B runs on a protect pool you never see.
+   Frontend-specific wording must be justified by trace evidence, not by a
+   scenario.
 6. Fill in every reasoning field; later rounds read them.
 7. Fix the *meaning*, not the metric. A change that makes the scorer's check
    pass while the user hears something wrong (e.g. reporting a live task
    that was just cancelled as "nothing was running", widening a timeout so a
    late delivery stops counting as late) is a regression on scenarios you
    are not looking at. The scorer checks what the frontend is told to say,
-   and candidates that tie on the round pool are separated on the sealed
-   protect pool — a shallow fix ties on dev and loses there.
+   and candidates that tie on the round pool are separated on the protect
+   pool — a shallow fix ties on dev and loses there.
 8. `frontend_perception|frontend` is never a target: it marks scenarios where
    the frontend's VAD/ASR did not deliver the user's words (noise, merged or
    fragmented utterances). Nothing in the genome can fix that; those
@@ -279,7 +338,7 @@ never `duplexagent.sim` or `duplexagent.rsi`.
 
 The Executor validates, builds, runs the frozen-principle tests and the dev
 pool. Gate A asks `wins > losses` on the paired dev runs and rejects a cause
-regression. Gate B on the sealed pool returns PASS/FAIL (`wins >= losses`).
+regression. Gate B on the protect pool returns PASS/FAIL (`wins >= losses`).
 A pass becomes the next genome; a failure is rolled back and archived with
 its analysis and diff.
 
@@ -353,8 +412,9 @@ On the paired runs the gates are a **ratchet**: one comparison cannot
 resolve a fix of only a few scenarios, so the gates ask whether the candidate
 is better on the paired runs, not whether it beats a noise floor.
 Gate A passes when `wins > losses` (strictly) and no
-cause regresses beyond the tolerance; Gate B asks `wins >= losses` on the
-sealed pool. The best net among the passers is the one sent to Gate B.
+cause regresses beyond the tolerance (per profile, the larger of 3 runs and a
+tenth of the failures the candidate fixed); Gate B asks `wins >= losses` on the
+protect pool, with different simulator seeds. The best net among the passers is the one sent to Gate B.
 What moved is recorded, not judged: `detail.paired` gives the count,
 `detail.moved` the signatures that changed most, `detail.addressed_delta`
 how your own claim fared. Read the `moved` column of `EXPERIENCE.md` before

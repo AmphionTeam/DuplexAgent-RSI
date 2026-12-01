@@ -15,7 +15,7 @@
   "failure_template": {
     "status": "failed",
     "task_id": "{task_id}",
-    "note": "The background task failed. Apologise in one sentence in the user's language and offer to try again."
+    "note": "The background task failed. Apologize in one sentence in the user's language and offer to try again."
   },
   "failure_speak_hint": null,
   "inject_templates": {

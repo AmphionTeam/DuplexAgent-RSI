@@ -47,5 +47,6 @@ runs/
 local/
 README_ZH.md
 
-# source screen recordings; the compressed copy is assets/dsh-demo.mp4
+# demo recordings; the README embeds the video as a GitHub attachment
 /dsh-demo.mov
+/assets/dsh-demo*

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>DuplexAgent</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23182016'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%238fd18a'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="/static/app.css?v=20261012i" />
+<link rel="stylesheet" href="/static/app.css?v=20261130a" />
 </head>
 <body>
 <header class="topbar">
@@ -21,7 +21,7 @@
     <span class="chip-arrow">·</span>
     <span class="chip chip-hx" title="DuplexAgent harness: Policy, Intake, Hold, Worker, Deliver, Memory"><i></i><span class="chip-name">DuplexAgent Harness</span></span>
     <span class="chip-arrow">·</span>
-    <span class="chip chip-be" id="chip-pool" title="Delegation pool: a reasoning LLM and a coding agent."><i></i><span class="chip-text"><span class="chip-name">Delegation Pool</span><span class="chip-note">LLM · Coding Agent</span></span></span>
+    <span class="chip chip-be" title="Delegation pool: a reasoning LLM and a coding agent."><i></i><span class="chip-text"><span class="chip-name">Delegation Pool</span><span class="chip-note">LLM · Coding Agent</span></span></span>
   </div>
   <div class="status">
     <span id="status-pill" class="pill pill-idle"><span class="pill-dot"></span><span id="status-text">connecting</span></span>
@@ -82,18 +82,8 @@
     <div class="app-preview" id="app-preview">
       <div class="app-empty" id="app-empty">
         <div class="app-empty-icon">▦</div>
-        <div>Say <em>“build me a Tetris game”</em> and the coding agent writes it here.</div>
+        <div>Say <em>“build me a Tetris game”</em> and a coding agent builds it in its own window.</div>
       </div>
-      <iframe id="app-frame" title="app preview" sandbox="allow-scripts allow-same-origin allow-pointer-lock" hidden></iframe>
-    </div>
-    <div class="app-bar" id="app-bar" hidden>
-      <span id="app-title"></span>
-      <a id="app-open" target="_blank" rel="noopener">open ↗</a>
-      <button id="app-reload" title="Reload">↻</button>
-    </div>
-    <div class="agent-log" id="agent-log" hidden>
-      <div class="panel-head"><span class="eyebrow">Writing</span><span class="meta" id="agent-log-meta"></span></div>
-      <div class="agent-log-lines" id="agent-log-lines"></div>
     </div>
   </section>
 </main>
@@ -104,6 +94,6 @@
 </footer>
 
 <script src="/static/pet-vrm.js?v=20261013a"></script>
-<script src="/static/app.js?v=20261012k"></script>
+<script src="/static/app.js?v=20261130a"></script>
 </body>
 </html>

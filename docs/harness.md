@@ -40,7 +40,7 @@ duplexagent/genomes/basic/          the default genome: data only, vendor-neutra
 duplexagent/genomes/qwen_realtime/  adapted to Qwen Realtime: code overrides, agent windows, Stage
 ```
 
-Behaviour belongs in the genome. The engine does not contain wording, thresholds, or keyword lists. A change to how the agent behaves is a diff of genome files, which is what makes it reviewable, reversible and something the [RSI loop](rsi.md) can propose.
+Behavior belongs in the genome. The engine does not contain wording, thresholds, or keyword lists. A change to how the agent behaves is a diff of genome files, which is what makes it reviewable, reversible, and something the [RSI loop](rsi.md) can propose.
 
 Judgments are [decisions](decisions.md): typed questions in `<module>/decisions.json`, answered by JEV with a declared fallback.
 

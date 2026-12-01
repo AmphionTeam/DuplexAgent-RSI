@@ -14,6 +14,7 @@ that produced it, which is what the RSI diagnoser and editor work from.
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from contextlib import contextmanager
@@ -28,6 +29,14 @@ _DOWN_FOR_S = 8.0
 _STRIKES = 2  # consecutive transport failures that mute the endpoint for _DOWN_FOR_S
 _CACHE_MAX = 512
 _STATE_IN_TRACE = 600
+# expected offline or transient; not worth a warning
+_QUIET_REASONS = {"muted", "no_key", "no_url", "TimeoutError"}
+_HINTS = {
+    "http_401": "Check the OpenRouter key (DUPLEXAGENT_DECISION_API_KEY, OPENROUTER_API_KEY or DUPLEXAGENT_KEY_FILE).",
+    "http_402": "The OpenRouter account needs credit.",
+    "http_403": "If the service says the model is not available in your region, set DUPLEXAGENT_PROXY.",
+}
+_log = logging.getLogger("duplexagent.decisions")
 
 
 @dataclass
@@ -75,6 +84,7 @@ class DecisionEngine:
         self._cache: dict[tuple[str, str, str], tuple[Any, float, str]] = {}
         self._down_until = 0.0
         self._strikes = 0
+        self._warned: set[str] = set()
         self._lock = threading.Lock()
         # Set by a caller that owns time (the virtual-clock simulator): asks then run on the
         # caller's thread even when the transport is networked, so simulated time cannot move
@@ -112,6 +122,11 @@ class DecisionEngine:
         try:
             answers = self.transport.ask(state, questions, timeout_s=timeout_s)
         except TransportError as exc:
+            if exc.reason not in _QUIET_REASONS and exc.reason not in self._warned:
+                # every ask falls back silently, so a lasting failure (a region block, a bad
+                # key) would otherwise only show up as worse behaviour
+                self._warned.add(exc.reason)
+                _log.warning("decision model %s unavailable (%s): %s. Decisions use the genome's fallback rules until it answers. %s", self.name, exc.reason, (exc.detail or "no detail").rstrip("."), _HINTS.get(exc.reason, ""))
             if exc.trip and trip:
                 # one slow answer is not an outage: mute after two failures in a row
                 self._strikes += 1

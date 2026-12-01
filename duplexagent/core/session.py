@@ -1,18 +1,19 @@
 """HarnessSession: the runtime that binds frontend events to genome decisions
 and asynchronous worker execution.
 
-Protected component. Frozen collaboration principles enforced here:
-  P1  the frontend is the only mouth: the harness never synthesises audio and
-      every user-facing string travels through the frontend's own generation.
-  P2  a task starts only from a frontend-emitted handoff signal (never from ASR).
-  P3  the worker runs asynchronously; the event loop is never blocked on it.
-      Module judgments (``ctx.decisions``) leave the loop when the decision
-      transport is networked, and are made *before* the collaboration lock is
-      taken. The ledger revision is re-checked under the lock and the judgment
-      repeated only if the ledger moved meanwhile, so a slow decision model
-      never stalls another handoff, and a decision still acts on one snapshot.
-  P4  only the current version of a task is delivered, at most once (ledger).
-  P5  stale / superseded / cancelled results are dropped and traced.
+Protected component. Frozen collaboration principles (see docs/harness.md and
+duplexagent/rsi/principles.py) enforced here:
+  P1  Only a frontend handoff signal starts a task (tool call, text marker, or
+      the locked Assist module)—never user ASR alone.
+  P2  The harness never mutes, blocks, cuts, or replaces the frontend's speech.
+  P3  Acceptance precedes completion: the worker runs asynchronously and the
+      event loop is never blocked on it. Module judgments (``ctx.decisions``)
+      run off the event loop when networked and *before* taking ``_collab``;
+      the ledger revision is re-checked under the lock and re-parsed only if
+      the ledger moved meanwhile, so slow decisions never stall other handoffs.
+  P4  Only the current version of a task is delivered, at most once (ledger);
+      stale, superseded, or cancelled results are dropped and traced.
+  P5  Results reach the user only through the frontend's own generation.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from duplexagent.core.trace import TraceLogger
 from duplexagent.decisions import Decider, DecisionEngine, load_specs
 from duplexagent.frontends.base import FrontendPort
 from duplexagent.harness import Harness
-from duplexagent.harness.base import HarnessContext
+from duplexagent.harness.base import HarnessContext, WorkerRequest
 from duplexagent.harness.guard import Guard, GuardViolation
 
 
@@ -105,6 +106,7 @@ class HarnessSession:
         self._last_call_ms = -10_000  # the frontend's latest whole tool call
         self.commands: list[FrontendCommand] = []
         self.errors: list[dict[str, Any]] = []
+        self._deciding = 0  # a decision is in a thread; the live runner must not close over it
 
     # ------------------------------------------------------------------ #
     # lifecycle
@@ -205,7 +207,7 @@ class HarnessSession:
     async def _settle_cut_call(self, signal: HandoffSignal, *, quiet_ms: int = 1000, no_text_ms: int = 2500, max_ms: int = 8000) -> None:
         """A call whose arguments were cut off with its response. The user was still
         talking; their whole utterance, once it settles, is the request. The frontend made
-        the call, so this is still its handoff (P2); only the objective comes from speech."""
+        the call, so this is still its handoff (P1); only the objective comes from speech."""
         mem = self.memory
         began = int(getattr(mem, "user_turn_start_ms", self.now))
         t0 = self.now
@@ -277,7 +279,11 @@ class HarnessSession:
                 send = FrontendCommand.handoff_result(signal.call_id, payload, origin="hold")
             else:
                 assert decision.spec is not None
+                live_before = self.ledger.active_tasks()
                 rec = self.ledger.accept(decision.spec, self.now)
+                for old in live_before:
+                    if old.task_id != rec.task_id and old.status == "superseded":
+                        self._cancel_bg_for(old)  # the fairness cap retired it: its result would only be dropped
                 if rec.spec.relation.kind == "refine" and rec.version > 1:
                     previous = self.ledger._records.get((rec.task_id, rec.version - 1))
                 elif rec.spec.relation.kind == "replace" and rec.spec.relation.target_task_id:
@@ -312,7 +318,11 @@ class HarnessSession:
                 return fn(*args)
 
         if self.decisions.blocking:
-            return await asyncio.to_thread(call)
+            self._deciding += 1
+            try:
+                return await asyncio.to_thread(call)
+            finally:
+                self._deciding -= 1
         return call()
 
     async def _steer(self, previous: TaskRecord, rec: TaskRecord) -> bool:
@@ -371,7 +381,12 @@ class HarnessSession:
         if started is None:
             return
         self.trace.log(self.now, "task", "running", task_id=rec.task_id, version=rec.version)
-        request = await self._offload(self.harness.worker.build_request, self.ctx, rec.spec, ref={"task_id": rec.task_id, "version": rec.version})
+        build_error = ""
+        try:
+            request = await self._offload(self.harness.worker.build_request, self.ctx, rec.spec, ref={"task_id": rec.task_id, "version": rec.version})
+        except Exception as exc:  # noqa: BLE001 - a request-builder bug (default or genome override) fails the task instead of stranding it in "running"
+            build_error = f"build_request_exception:{type(exc).__name__}:{str(exc)[:160]}"
+            request = WorkerRequest(task_id=rec.task_id, version=rec.version, relation=rec.spec.relation.kind, objective=rec.spec.objective)
         self.trace.log(self.now, "worker", "request", task_id=rec.task_id, version=rec.version, route=request.route, model=request.model, n_messages=len(request.messages), tools=[t.get("function", {}).get("name", t.get("name")) for t in request.tools], system_chars=len(request.messages[0]["content"]) if request.messages else 0)
 
         def current() -> TaskRecord:
@@ -390,7 +405,9 @@ class HarnessSession:
 
         v0 = self.now
         try:
-            if getattr(self.backend, "accepts_events", False):
+            if build_error:
+                raw = {"error": build_error, "content": ""}
+            elif getattr(self.backend, "accepts_events", False):
                 raw = await self.backend.run(request, on_partial=on_partial, on_event=on_event)
             else:
                 raw = await self.backend.run(request, on_partial=on_partial)
@@ -503,6 +520,8 @@ class HarnessSession:
                     if plan.action != "deliver":
                         continue
                     async with self._collab:
+                        if rec.delivery_hold or rec.status != "completed":
+                            continue
                         try:
                             self.ledger.mark_delivered(rec.task_id, rec.version, self.now)
                         except LedgerError as exc:
@@ -583,13 +602,23 @@ class HarnessSession:
         task = asyncio.create_task(coro, name=name)
         self._bg.add(task)
         task.add_done_callback(self._bg.discard)
+        task.add_done_callback(self._report_bg_error)
         return task
+
+    def _report_bg_error(self, task: asyncio.Task) -> None:
+        # nothing awaits these tasks: an exception left here would vanish with the task
+        if task.cancelled() or task.exception() is None:
+            return
+        exc = task.exception()
+        error = f"{type(exc).__name__}:{str(exc)[:160]}"
+        self.errors.append({"t_ms": self.now, "task": task.get_name(), "error": error})
+        self.trace.log(self.now, "session", "background_error", task=task.get_name(), error=error)
 
     async def _preempt_from_user(self, text: str) -> None:
         """The user already changed their mind. Hold the live result so it is not spoken,
         even if the interaction model is slow to call refine or cancel.
 
-        A task still starts only from a handoff (P2). This only holds an in-flight result
+        A task still starts only from a handoff (P1). This only holds an in-flight result
         back; what happens to the task is settled by the frontend's own call when it
         arrives. If no call follows, the hold must still end, or the task would sit
         unanswered for the rest of the session:
@@ -684,15 +713,15 @@ class HarnessSession:
                     if kind == "refine" and win is not None:
                         unsent, unsent_rec = win.display, rec
             asked = any(r.accepted_ms >= began for r in self.ledger.active_tasks())
-        # the user has gone on talking: the frontend answers that, and a nudge for the earlier
-        # words would only make it acknowledge twice ("我查一下。" "好的，我查一下。")
+        # The user has already moved on to a new utterance; nudging for the earlier words
+        # would only cause a duplicate acknowledgement (e.g. "Checking." followed by "Sure, checking.").
         moved_on = self.memory.user_speaking or int(getattr(self.memory, "user_turn_start_ms", began)) > began
         if moved_on and (dropped or unsent):
             self.trace.log(self.now, "task", "nudge_skipped", reason="user_moved_on", text=text[:160])
             return
         if kind == "refine" and unsent and text and not asked and self._last_call_ms < began and await self._names_task(text, unsent_rec) and await self._asks_for_work(text):
-            # measured (qwen): "好，让窗口 2 的 2048 加上新需求" and no call. The change the user
-            # asked of a window was never handed on; ask the frontend to hand it on now.
+            # Observed on realtime models: the user asks to update a specific window (e.g. "add a
+            # feature to window 2's 2048 game") and the frontend omits the tool call; nudge it now.
             nudge = str(cfg.get("refine_nudge") or 'The user asked for a change to {window}: "{text}". No tool was called for it, so it was not handed on. Call refine_task now with window set to that window, then say one short line.')
             self.trace.log(self.now, "task", "refine_nudged", text=text[:160], window=unsent)
             await self._send(FrontendCommand.request_response(nudge.replace("{text}", text[:300]).replace("{window}", unsent), origin="hold"))
@@ -705,8 +734,9 @@ class HarnessSession:
             await self._send(FrontendCommand.request_response(nudge.replace("{text}", text[:300]), origin="hold"))
 
     async def _names_task(self, text: str, rec: TaskRecord | None) -> bool:
-        """Whether the words name this task (its window, topic or subject). "我想让后台的Agent来做"
-        names none, and nudging it onto whichever window was held would invent a change."""
+        """Whether the utterance names this task (its window, topic, or subject). A generic
+        remark such as "let the background agent do it" names no specific window, so nudging
+        it onto whichever window was held would invent a change."""
         intake = self.harness.intake
         pieces_of = getattr(intake, "content_pieces", None)
         ask = getattr(intake, "ask", None)
@@ -725,8 +755,8 @@ class HarnessSession:
         return any(p.lower() in line.lower() for p in pieces)
 
     async def _asks_for_work(self, text: str) -> bool:
-        """Whether words the frontend left unanswered ask for new work, not only complain or
-        ask about earlier work ("怎么又是贪吃蛇了？" is not a request to build anything)."""
+        """Whether an unanswered utterance actually requests new work rather than complaining
+        or asking about earlier work (e.g. "why is it the snake game again?" is not a build request)."""
         intake = self.harness.intake
         ask = getattr(intake, "ask", None)
         if ask is None:

@@ -71,6 +71,7 @@ def test_findings_flag_a_model_answer_that_was_overruled():
         {"seq": 2, "t_ms": 6, "stream": "jev", "kind": "decision", "module": "intake", "decision": "intake.kind", "value": "answer", "choice": "", "source": "fallback", "reason": "empty>default", "state": "x"},
         {"seq": 3, "t_ms": 7, "stream": "guard", "kind": "violation", "error": "P2", "cmd": "interrupt", "origin": "conductor"},
         {"seq": 4, "t_ms": 9, "stream": "worker", "kind": "result", "task_id": "t1", "version": 1, "status": "ok", "route": "agent", "route_fallback": "no_agent_installed", "latency_ms": 10, "spoken_answer": "I can't build here."},
+        {"seq": 5, "t_ms": 10, "stream": "jev", "kind": "decision", "module": "intake", "decision": "intake.kind", "value": "answer", "choice": "", "source": "fallback", "reason": "no_key>default", "state": "x"},
     ]
     found = tracing.findings(rows)
     assert [f["seq"] for f in found] == [1, 3, 4]
@@ -138,7 +139,7 @@ def test_doctor_reports_without_printing_secrets(tmp_path, capsys, monkeypatch):
     code = main(["--env-file", str(tmp_path / "none"), "doctor"])
     out = capsys.readouterr().out
     assert secret not in out
-    assert "provider deepseek" in out and "set (DASHSCOPE_API_KEY)" in out and "10 decisions declared, all valid" in out
+    assert "provider deepseek" in out and "set (DASHSCOPE_API_KEY)" in out and "11 decisions declared, all valid" in out
     assert code == 0 and "no problems found" in out
     main(["--env-file", str(tmp_path / "none"), "doctor", "--json"])
     raw = capsys.readouterr().out
@@ -177,6 +178,17 @@ def test_rsi_commands_end_to_end(tmp_path, capsys):
     assert (tmp_path / "exported" / "manifest.json").is_file()
     with pytest.raises(SystemExit):
         main(["--env-file", none, "rsi", "status", "--archive", str(tmp_path / "nothing")])
+
+
+def test_an_open_local_proxy_port_is_used_when_none_is_set(monkeypatch):
+    from duplexagent import netenv
+
+    monkeypatch.setattr(netenv, "_proxy_port_open", lambda host, port: (host, port) == ("127.0.0.1", 7897))
+    env: dict[str, str] = {}
+    assert netenv.apply_proxy(env) == "http://127.0.0.1:7897"
+    assert env["HTTPS_PROXY"] == "http://127.0.0.1:7897" and ".aliyuncs.com" in env["NO_PROXY"]
+    assert netenv.apply_proxy({"DUPLEXAGENT_PROXY": "off"}) == ""
+    assert netenv.apply_proxy({"DUPLEXAGENT_PROXY": "http://127.0.0.1:1"}) == "http://127.0.0.1:1"
 
 
 def test_voice_and_demo_get_their_own_flags(monkeypatch):

@@ -7,8 +7,10 @@ Streams: ``frontend`` (events in), ``command`` (commands out), ``module``
 (backend calls / partials / results), ``sim`` (scenario driver notes),
 ``jev`` (kind ``decision``: one row per module judgment with the module, the
 decision id, the rendered state, the model's answer and confidence, whether the
-gate kept it, where the final value came from, and the spec digest), ``avatar``
-(body state and motion requests, including ones the body did not play).
+gate kept it, where the final value came from, and the spec digest), ``guard``
+(commands refused by the guard), ``conductor`` (hook errors and rejected hook
+commands), ``session`` (start / close, background-task errors), ``avatar`` (body
+state and motion requests, including ones the body did not play).
 """
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ class TraceLogger:
             row["seq"] = len(self.rows)  # total order, also among rows that share a millisecond
             self.rows.append(row)
             if self._fh is not None:
-                self._fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+                self._fh.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
                 self._fh.flush()
         return row
 

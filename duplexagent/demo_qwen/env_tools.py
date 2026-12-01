@@ -1,7 +1,7 @@
 """Tool environment behind the worker's skills in the demo and the front-desk voice.
 
 Every call is reported on an event bus (``emit``) so the UI can show tool cards live:
-``tool.started`` / ``tool.finished``.
+``tool.started`` / ``tool.finished``, or ``tool.deduped`` for a repeat answered from cache.
 
   calculate    exact arithmetic (duplexagent.backends.skills.safe_eval)
   get_weather  Open-Meteo geocoding + forecast (no key)
@@ -72,13 +72,14 @@ class DemoToolExecutor:
                 result = json.dumps({"error": f"tool_exception:{type(exc).__name__}:{str(exc)[:120]}"})
         ms = int((time.monotonic() - t0) * 1000)
         self.calls.append({"call_id": call_id, "name": name, "arguments": arguments, "result": result[:600], "ms": ms})
-        if '"error"' not in result[:40]:
-            self._recent[key] = (time.monotonic(), result)
         try:
             preview = json.loads(result)
         except Exception:
             preview = {"text": result[:400]}
-        await self.emit("tool.finished", {"call_id": call_id, "name": name, "ms": ms, "ok": not (isinstance(preview, dict) and preview.get("error")), "result": _trim(preview)})
+        ok = not (isinstance(preview, dict) and preview.get("error"))
+        if ok:  # a failure is retried for real, not replayed from the cache
+            self._recent[key] = (time.monotonic(), result)
+        await self.emit("tool.finished", {"call_id": call_id, "name": name, "ms": ms, "ok": ok, "result": _trim(preview)})
         return result
 
     # ------------------------------------------------------------------ #
@@ -93,7 +94,7 @@ class DemoToolExecutor:
             return json.dumps({"expression": expr, "error": str(exc)[:120]})
 
     async def tool_get_weather(self, a: dict[str, Any], call_id: str) -> str:
-        # Open-Meteo occasionally times out from here; one quick retry keeps the demo smooth.
+        # Open-Meteo occasionally times out; two quick retries keep the demo smooth.
         last = ""
         for attempt in range(3):
             last = await _open_meteo_weather(a)
@@ -105,7 +106,7 @@ class DemoToolExecutor:
     async def _bocha(self, query: str, *, freshness: str = "noLimit", count: int = 6) -> dict[str, Any]:
         key = self.cfg.bocha_key()
         if not key:
-            return {"error": "search_unavailable:no_bocha_key", "query": query}
+            return {"error": "search_unavailable:no_bocha_key", "hint": "web search is not configured on this server (BOCHA_API_KEY or secrets/bocha.key); tell the user it is unavailable", "query": query}
         body = {"query": query, "freshness": freshness if freshness in _FRESHNESS else "noLimit", "summary": True, "count": max(1, min(count, 10))}
         async with httpx.AsyncClient(timeout=20) as client:
             r = await client.post(BOCHA_URL, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=body)

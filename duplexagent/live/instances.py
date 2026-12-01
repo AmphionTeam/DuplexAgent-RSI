@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import array
 import json
+import math
 from typing import Any, Iterable
 
 from duplexagent.backends.openai_compat import OpenAICompatBackend
@@ -66,7 +67,8 @@ class LiveFrontend(_BenchToolsFrontend):
             return b""
         src = [self._rs_last, *[float(s) for s in samples]]
         step = self._in_rate / self._out_rate
-        n_out = int((len(samples) - self._rs_phase) // step)
+        # every position before len(samples); the carried phase stays in [0, step)
+        n_out = math.ceil((len(samples) - self._rs_phase) / step)
         if n_out <= 0:
             self._rs_phase -= len(samples)
             self._rs_last = float(samples[-1])
@@ -121,7 +123,7 @@ class RecordingToolExecutor:
 
 def make_backend(cfg: LiveConfig, *, executor: RecordingToolExecutor | None = None) -> OpenAICompatBackend:
     if not cfg.api_key():
-        raise RuntimeError("worker needs OPENROUTER_API_KEY or secrets/openrouter.key")
+        raise RuntimeError(f"worker needs DUPLEXAGENT_BACKEND_API_KEY or OPENROUTER_API_KEY or {cfg.key_file}")
     return OpenAICompatBackend(
         base_url=cfg.backend_base_url,
         api_key=cfg.api_key(),

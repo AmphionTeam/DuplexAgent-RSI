@@ -37,7 +37,7 @@ from typing import Any, Callable, Protocol
 DEFAULT_URL = "https://openrouter.ai/api/v1/systemone"
 DEFAULT_MODEL = "typesafe/jev-1.14"
 _LOCAL_TIMEOUT_S = 0.5
-_REMOTE_TIMEOUT_S = 4.0
+_REMOTE_TIMEOUT_S = 8.0  # through a proxy, a kept answer was measured past 4 s
 
 
 class TransportError(Exception):
@@ -339,7 +339,7 @@ def transport_from_env(kind: str | None = None) -> Transport:
     ``DUPLEXAGENT_DECISION_TRANSPORT``  jev (default) | lexical | replay | off
     ``DUPLEXAGENT_DECISION_URL``        unset: OpenRouter System One. Empty: off. Else a server URL.
     ``DUPLEXAGENT_DECISION_MODEL``      default ``typesafe/jev-1.14``
-    ``DUPLEXAGENT_DECISION_TIMEOUT``    seconds; default 0.5 local, 4 remote
+    ``DUPLEXAGENT_DECISION_TIMEOUT``    seconds; default 0.5 local, 8 remote
     ``DUPLEXAGENT_DECISION_API_KEY``    else ``OPENROUTER_API_KEY``, else ``secrets/openrouter.key``
     ``DUPLEXAGENT_DECISION_CASSETTE``   cassette path for ``replay`` (JEV answers a miss when a key is set)
     """
@@ -351,12 +351,16 @@ def transport_from_env(kind: str | None = None) -> Transport:
     url = os.environ.get("DUPLEXAGENT_DECISION_URL", DEFAULT_URL).strip() if "DUPLEXAGENT_DECISION_URL" in os.environ else DEFAULT_URL
     model = os.environ.get("DUPLEXAGENT_DECISION_MODEL", DEFAULT_MODEL).strip() if "DUPLEXAGENT_DECISION_MODEL" in os.environ else DEFAULT_MODEL
     timeout_raw = os.environ.get("DUPLEXAGENT_DECISION_TIMEOUT", "").strip()
+    try:
+        timeout_s = float(timeout_raw) if timeout_raw else None
+    except ValueError:
+        raise ValueError(f"DUPLEXAGENT_DECISION_TIMEOUT must be a number of seconds, got {timeout_raw!r}") from None
     jev: Transport | None = None
     if url:
-        jev = JevTransport(url, model=model, api_key=_api_key(), timeout_s=float(timeout_raw) if timeout_raw else None)
+        jev = JevTransport(url, model=model, api_key=_api_key(), timeout_s=timeout_s)
     if kind == "replay":
         cassette = os.environ.get("DUPLEXAGENT_DECISION_CASSETTE", "runs/decisions/cassette.jsonl")
         return ReplayTransport(cassette, jev, model=model)
     if kind != "jev":
-        raise ValueError(f"unknown decision transport {kind!r}")
+        raise ValueError(f"unknown decision transport {kind!r} (DUPLEXAGENT_DECISION_TRANSPORT): jev | lexical | replay | off")
     return jev or NullTransport()

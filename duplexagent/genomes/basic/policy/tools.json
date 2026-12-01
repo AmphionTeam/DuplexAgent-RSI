@@ -10,7 +10,7 @@
   "tools": [
     {
       "name": "spawn_task",
-      "description": "Hand the user's request to the background worker when it needs live information, exact or multi-step calculation, a tool, software to be built or changed, or an action you cannot finish yourself. Do not use this for greetings or for a request a listed environment function already covers. Call before speaking. Returns immediately; keep listening. Software work goes to a coding agent; to send an instruction to an existing agent window, pass its name in window. Results name the window that did the work.",
+      "description": "Delegate a user request to the background worker when it needs live information, exact or multi-step calculation, external tools, software work (building, editing, fixing, or running code), or any action you cannot finish yourself. Do not use for greetings, small talk, or requests covered by a listed environment function. Call before speaking; returns immediately so you can keep listening. Pass `window` to target an existing coding-agent window or \"new\" to open a separate one.",
       "ack_messages": [
         "On it.",
         "Let me check that."
@@ -20,15 +20,15 @@
         "properties": {
           "objective": {
             "type": "string",
-            "description": "The user's complete request, preserving numbers, names and constraints as spoken."
+            "description": "The user's complete request in their own language, preserving numbers, names, options, and constraints verbatim."
           },
           "window": {
             "type": "string",
-            "description": "Optional. The coding-agent window (conversation) the user names: its name or number as given in earlier results, e.g. \"window 2\", or words of what it builds. \"new\" when the user asks for a new window. Omit when the user names none."
+            "description": "Optional. The coding-agent window (conversation) the user named, by number or topic from earlier results (e.g. \"window 2\" or \"snake game\"), or \"new\" to open a new window. Omit if the user did not specify one."
           },
           "agent": {
             "type": "string",
-            "description": "Optional. The coding agent the user names: dsh (DeepSeek), cursor, codex, claude. Omit when the user names none."
+            "description": "Optional. The coding agent explicitly requested by the user as a single name (e.g. codex, claude, cursor, dsh, qwen, gemini, or opencode). Omit if none was named."
           }
         },
         "required": [
@@ -39,7 +39,7 @@
     },
     {
       "name": "replace_task",
-      "description": "The user withdraws the request that is running and asks for a different one. Put only the new request in objective. This cancels the earlier work and starts the replacement.",
+      "description": "Cancel a running background task that the user explicitly drops and replace it with a different request. Put only the new request in `objective`. Do not use for an additional parallel task; use `spawn_task` for that.",
       "ack_messages": [
         "Okay, switching to that."
       ],
@@ -48,15 +48,15 @@
         "properties": {
           "objective": {
             "type": "string",
-            "description": "The replacement request."
+            "description": "Only the new replacement request, preserving its details verbatim."
           },
           "task_id": {
             "type": "string",
-            "description": "Optional. Omit to replace the latest task."
+            "description": "Optional. Target task ID to replace. Omit to replace the most recent active task."
           },
           "window": {
             "type": "string",
-            "description": "Optional. The coding-agent window (conversation) the user names: its name or number as given in earlier results, e.g. \"window 2\", or words of what it builds. \"new\" when the user asks for a new window. Omit when the user names none."
+            "description": "Optional. Number or topic of the coding-agent window being replaced (e.g. \"window 2\" or \"snake game\"). Omit if the user did not specify one."
           }
         },
         "required": [
@@ -67,7 +67,7 @@
     },
     {
       "name": "refine_task",
-      "description": "The user changes a detail of the request that is running, and still wants that same outcome. Pass the correction. Also for adding an instruction to work a coding-agent window is doing: the agent stops its current step and continues with both.",
+      "description": "Update or add a detail to a running background task while keeping the same overall outcome. For an active coding-agent window, the agent applies the update in the same session and workspace.",
       "ack_messages": [
         "Got it, updating that."
       ],
@@ -76,15 +76,15 @@
         "properties": {
           "objective": {
             "type": "string",
-            "description": "The correction or added detail."
+            "description": "The correction or added detail as spoken by the user."
           },
           "task_id": {
             "type": "string",
-            "description": "Optional. Omit to refine the latest task."
+            "description": "Optional. Target task ID to refine. Omit to refine the most recent active task."
           },
           "window": {
             "type": "string",
-            "description": "Optional. The coding-agent window (conversation) the user names: its name or number as given in earlier results, e.g. \"window 2\", or words of what it builds. \"new\" when the user asks for a new window. Omit when the user names none."
+            "description": "Optional. Number or topic of the running coding-agent window being refined (e.g. \"window 2\" or \"snake game\"). Omit if the user did not specify one."
           }
         },
         "required": [
@@ -95,7 +95,7 @@
     },
     {
       "name": "cancel_task",
-      "description": "The user no longer wants the background work, or tells a coding-agent window to stop. Pass window when the user names one.",
+      "description": "Stop a running background task or coding-agent window when the user no longer wants it. Pass `window` when the user names a specific window. The window itself is kept and can be resumed later.",
       "ack_messages": [
         "Okay, cancelling that."
       ],
@@ -104,11 +104,11 @@
         "properties": {
           "task_id": {
             "type": "string",
-            "description": "Optional. Omit to cancel the latest task."
+            "description": "Optional. Target task ID to cancel. Omit to cancel the most recent active task."
           },
           "window": {
             "type": "string",
-            "description": "Optional. The coding-agent window (conversation) the user names: its name or number as given in earlier results, e.g. \"window 2\", or words of what it builds. \"new\" when the user asks for a new window. Omit when the user names none."
+            "description": "Optional. Number or topic of the coding-agent window to stop (e.g. \"window 2\" or \"snake game\"). Omit if the user did not specify one."
           }
         },
         "additionalProperties": false
@@ -116,7 +116,7 @@
     },
     {
       "name": "task_status",
-      "description": "The user asks whether the background work is done, what a coding-agent window is doing, or which windows exist.",
+      "description": "Check the progress or outcome of background tasks, inspect what a coding-agent window is doing or finished, or list all existing coding-agent windows.",
       "ack_messages": [
         "Let me check."
       ],
@@ -125,15 +125,15 @@
         "properties": {
           "task_id": {
             "type": "string",
-            "description": "Optional."
+            "description": "Optional. Target task ID to check. Omit to check the most relevant active or recent task."
           },
           "window": {
             "type": "string",
-            "description": "Optional. The coding-agent window (conversation) the user names: its name or number as given in earlier results, e.g. \"window 2\", or words of what it builds. \"new\" when the user asks for a new window. Omit when the user names none."
+            "description": "Optional. Number or topic of a specific coding-agent window, or \"all\" to check every window. Omit if none was named."
           },
           "list_windows": {
             "type": "boolean",
-            "description": "True when the user asks which coding-agent windows exist."
+            "description": "Set to true when the user asks which coding-agent windows exist."
           }
         },
         "additionalProperties": false

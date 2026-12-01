@@ -119,8 +119,8 @@ class RealtimeFrontend:
         self.model = model or provider.model_id()
         self.capabilities = capabilities or provider.capabilities
         if dialect == "qwen" and voice is None:
-            # DashScope defaults (qwen-audio-agent's model catalogue): the audio family speaks with
-            # `longanqian` behind smart_turn VAD, the omni family with `Ethan` behind semantic_vad
+            # DashScope defaults: the audio family uses `longanqian` with smart_turn VAD,
+            # while the omni family uses `Ethan` with semantic_vad.
             voice = "Ethan" if "omni" in self.model else "longanqian"
         self._codec = GeminiCodec(model=self.model, voice=voice, in_rate=audio_rate) if dialect == "gemini" else None
         self.voice = voice
@@ -139,7 +139,6 @@ class RealtimeFrontend:
         self._preamble: list[dict[str, Any]] = []  # wire frames read during connect (session.created)
         self._last_agent_audio_ms: int = -1
         self.n_audio_deltas = 0
-        self.raw_log: list[dict[str, Any]] = []
         self.result_response_instructions = (
             "The previous message is the final result of work you delegated earlier, not a new user request. "
             "Tell the user the result in your own voice, in their language, in one to three spoken sentences, conclusion first. "
@@ -149,11 +148,11 @@ class RealtimeFrontend:
         self.handoff_response: dict[str, Any] = {}  # response.create body after a tool output (Policy.session_params)
         self.rejected_session_params: list[str] = []
         self.sent: list[dict[str, Any]] = []  # outbound wire events (kept for tests / debugging)
-        # Request-style APIs reject `response.create` while the user is
-        # speaking or another response is in progress (DashScope: invalid_request_error /
-        # invalid_value). qwen-audio-agent's adapter re-issues the request once the line is free;
-        # so do we: hold it here and flush on speech_stopped / response.done.
+        # Request-style APIs reject `response.create` while the user is speaking or another
+        # response is in progress (DashScope: invalid_request_error / invalid_value). Hold the
+        # request here and flush it once the line is free (on speech_stopped / response.done).
         self._response_active = False
+        self._response_active_since = 0
         self._user_speaking = False
         self._pending_responses: list[dict[str, Any]] = []
         self._last_response_create: dict[str, Any] | None = None
@@ -166,6 +165,12 @@ class RealtimeFrontend:
         self._awaiting_created = 0  # response.create sent, response.created not yet back
         self._covered_before = 0
         self._spoke = False  # the current response has said something
+        # DashScope drops input audio that arrives while it applies the first session.update (1-4 s
+        # with a long prompt), so the user's first words are held until it is acknowledged
+        self._configured = False
+        self._update_sent_ms: int | None = None
+        self._held_audio: list[bytes] = []
+        self.n_audio_held = 0
 
     # ------------------------------------------------------------------ #
     def now_ms(self) -> int:
@@ -181,7 +186,8 @@ class RealtimeFrontend:
         if self.dialect == "gemini":
             url = f"{self.url}{'&' if '?' in self.url else '?'}key={self.api_key}"
         else:
-            url = f"{self.url.rstrip('/')}?model={self.model}"
+            base = self.url.rstrip("/")
+            url = f"{base}{'&' if '?' in base else '?'}model={self.model}"
             headers["Authorization"] = f"Bearer {self.api_key}"
             if self.dialect == "openai" and self.api == "beta":
                 headers["OpenAI-Beta"] = "realtime=v1"
@@ -199,9 +205,9 @@ class RealtimeFrontend:
             kwargs["ping_timeout"] = float(ping_timeout) or None
         if headers:
             kwargs["additional_headers"] = headers
-        # OpenRouter needs the HTTP proxy (geo). DashScope audio does not: the
-        # proxy bunches a realtime stream and the speaker stutters. None skips
-        # both the env proxy and the macOS system proxy.
+        # OpenAI and Gemini may need the HTTP proxy (geo). DashScope audio must
+        # not use it: the proxy bunches a realtime stream and the speaker
+        # stutters. None skips both the env proxy and the macOS system proxy.
         if self.dialect == "qwen":
             kwargs["proxy"] = None
         self._ws = await websockets.connect(url, **kwargs)
@@ -238,11 +244,14 @@ class RealtimeFrontend:
                 if self.handoff_response:
                     ev["response"] = dict(self.handoff_response)  # Policy.session_params.handoff_response
                 self._item_seq += 1
-                await self._request_response({**ev, "_item": self._item_seq})
+                # an acceptance receipt says "do not state the result"; a result that is
+                # already waiting must not be merged with that instruction
+                kind = "ack" if str((cmd.payload or {}).get("status") or "") == "accepted" else "tool"
+                await self._request_response({**ev, "_item": self._item_seq, "_kind": kind})
         elif cmd.type == "inject_context":
-            # DashScope and StepFun ignore system items mid-session; qwen-audio-agent's production
-            # path is a user-role input_text item followed by response.create with tools disabled so
-            # the model narrates the result instead of re-delegating. OpenAI accepts system items.
+            # DashScope and StepFun ignore system items mid-session, so mid-session text rides a
+            # user-role input_text item followed by response.create with tools disabled so the
+            # model narrates the result instead of re-delegating. OpenAI accepts system items.
             role = "user" if self.dialect in ("qwen", "stepfun") else ("system" if cmd.role in ("system", "developer") else "user")
             await self._emit(
                 {
@@ -252,26 +261,38 @@ class RealtimeFrontend:
             )
             if cmd.origin in ("deliver", "conductor"):
                 # narration request: the injecting module's own instruction wins (DeliveryPlan.speak_hint
-                # / Conductor nudge), else Policy.session_params.result_response, else the default
+                # / Conductor nudge), else Policy.session_params.result_response, else the default.
+                # Drop an acceptance acknowledgement that has not been sent yet: merged with this
+                # request, its "do not state the result" was what the model obeyed.
+                self._drop_pending_kind("ack")
                 self._item_seq += 1
-                await self._request_response({"type": "response.create", "response": {"tool_choice": self.result_response_tool_choice, "instructions": cmd.instructions or self.result_response_instructions}, "_item": self._item_seq})
+                await self._request_response({"type": "response.create", "response": {"tool_choice": self.result_response_tool_choice, "instructions": cmd.instructions or self.result_response_instructions}, "_item": self._item_seq, "_kind": "result"})
         elif cmd.type == "request_response":
             await self._request_response({"type": "response.create", "response": {"instructions": cmd.instructions}})
         elif cmd.type == "interrupt":
             await self._emit({"type": "response.cancel"})
+
+    @staticmethod
+    def _wire_event(event: dict[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in event.items() if k not in ("_item", "_kind")}
+
+    def _drop_pending_kind(self, kind: str) -> None:
+        kept = [e for e in self._pending_responses if e.get("_kind") != kind]
+        self.n_response_coalesced += len(self._pending_responses) - len(kept)
+        self._pending_responses = kept
 
     async def _request_response(self, event: dict[str, Any]) -> None:
         """Send ``response.create`` now if the line is free, else hold it until it is (qwen/openai)."""
         if self.dialect == "gemini":
             # Gemini answers a tool response on its own and has no response slot to wait for:
             # only an instruction is sent, as text
-            await self._emit({k: v for k, v in event.items() if k != "_item"})
+            await self._emit(self._wire_event(event))
             return
         if self._response_active or self._user_speaking:
             self._pending_responses.append(event)
             self.n_response_deferred += 1
             return
-        event = {k: v for k, v in event.items() if k != "_item"}
+        event = self._wire_event(event)
         # the server takes events in order: this response sees every item sent before it
         self._covered_before, self._covered_seq = self._covered_seq, self._item_seq
         self._awaiting_created += 1
@@ -286,7 +307,7 @@ class RealtimeFrontend:
         await self._emit(event)
 
     async def _flush_pending_response(self) -> None:
-        if self._response_active and self.now_ms() - getattr(self, "_response_active_since", self.now_ms()) > 20_000:
+        if self._response_active and self.now_ms() - self._response_active_since > 20_000:
             self._response_active = False  # no response.done in 20 s: assume the server dropped it rather than block the queue forever
         covered = [e for e in self._pending_responses if e.get("_item") and int(e["_item"]) <= self._covered_seq]
         if covered:
@@ -341,8 +362,8 @@ class RealtimeFrontend:
             if self.voice:
                 session["voice"] = self.voice
         elif self.dialect == "qwen":
-            # DashScope beta dialect (qwen-audio-agent providers/dashscope.mjs): formats are "pcm"
-            # (16 kHz in / 24 kHz out), user transcription is on by default, VAD per model family
+            # DashScope realtime dialect: formats are "pcm" (16 kHz in / 24 kHz out),
+            # user transcription is on by default, and VAD depends on the model family.
             session.update({"modalities": ["text", "audio"], "input_audio_format": "pcm", "output_audio_format": "pcm"})
             vad = os.environ.get("DUPLEXAGENT_QWEN_TURN_DETECTION") or ("semantic_vad" if "omni" in self.model else "smart_turn")
             session["turn_detection"] = {"type": vad}
@@ -359,6 +380,9 @@ class RealtimeFrontend:
         if self.dialect == "openai" and self.api == "ga":
             session = ga_session(session, model=self.model, rate=self.audio_rate)
         await self._emit({"type": "session.update", "session": session})
+        if not self._configured:
+            self._configured = True
+            self._update_sent_ms = self.now_ms()
 
     # keys of Policy.session_params the realtime dialects honour (everything else is traced and dropped)
     _TURN_DETECTION_TYPES = {"qwen": ("server_vad", "smart_turn", "semantic_vad"), "openai": ("server_vad", "semantic_vad"), "stepfun": ("server_vad",), "gemini": ()}
@@ -407,8 +431,23 @@ class RealtimeFrontend:
             else:
                 self.rejected_session_params.append(key)
 
+    _HOLD_AUDIO_MS = 6000
+
+    def audio_backlog_ms(self) -> int:
+        """Audio accepted but not yet on the wire. The live driver paces ``send_audio``, so this drains at frame rate."""
+        return len(self._held_audio) * 80
+
     async def send_audio(self, pcm16: bytes) -> None:
-        await self._emit({"type": "input_audio_buffer.append", "audio": base64.b64encode(pcm16).decode("ascii")})
+        if self._update_sent_ms is not None and self.now_ms() - self._update_sent_ms >= self._HOLD_AUDIO_MS:
+            self._update_sent_ms = None  # never acknowledged: stop waiting
+        if self._update_sent_ms is not None:
+            self._held_audio.append(pcm16)
+            self.n_audio_held += 1
+            return
+        # one frame per call: dumping the backlog at once is not speech the server's VAD can hear
+        self._held_audio.append(pcm16)
+        chunk = self._held_audio.pop(0)
+        await self._emit({"type": "input_audio_buffer.append", "audio": base64.b64encode(chunk).decode("ascii")})
 
     async def send_text(self, text: str) -> None:
         """Text turn (debugging / text-chat mode)."""
@@ -443,9 +482,6 @@ class RealtimeFrontend:
             await self._flush_pending_response()
 
     def _ingest(self, ev: dict[str, Any]) -> list[FrontendEvent]:
-        self.raw_log.append({"t_ms": self.now_ms(), **{k: v for k, v in ev.items() if k not in ("audio", "delta") or k == "delta" and not str(ev.get("type", "")).endswith("audio.delta")}})
-        if len(self.raw_log) > 2000:
-            del self.raw_log[:-2000]
         if self._codec is None:
             return self.translate(ev, self.now_ms())
         return [out for wire in self._codec.decode(ev) for out in self.translate(wire, self.now_ms())]
@@ -577,9 +613,9 @@ class RealtimeFrontend:
                 out.append(FrontendEvent(type="agent_response_done", t_ms=t_ms, reason=status))
             for row in ((ev.get("response") or {}).get("output") or []):
                 if isinstance(row, dict) and row.get("type") == "function_call" and not row.get("_seen") and _cut_off(row):
-                    # measured (qwen): a response cut by the user's next words reports its call with
-                    # half its arguments, '{"objective": "在2048'. The fragment is not the request;
-                    # the session completes the call from the user's words once they settle.
+                    # Observed on Qwen Realtime: a response interrupted by the user's next words
+                    # emits truncated call arguments such as '{"objective": "in window 2'. Wait
+                    # for the user's utterance to settle and complete the call from settled speech.
                     partial = str(row.get("arguments") or "")[:200]
                     out.append(FrontendEvent.handoff_event(t_ms, HandoffSignal(call_id=str(row.get("call_id") or row.get("id") or ""), name=str(row.get("name") or ""), arguments={}, channel="function_call", raw={"type": "response.done", "cut_off": True, "partial_arguments": partial, "status": status})))
                     continue
@@ -608,6 +644,8 @@ class RealtimeFrontend:
             else:
                 out.append(FrontendEvent(type="session_error", t_ms=t_ms, text=json.dumps(err)[:400]))
         elif typ in {"session.created", "session.updated"}:
+            if typ == "session.updated":
+                self._update_sent_ms = None
             out.append(FrontendEvent(type="session_ready", t_ms=t_ms))
         return self._dedupe_handoffs(out)
 

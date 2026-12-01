@@ -37,7 +37,7 @@ One class, `duplexagent/frontends/realtime.py`, speaks the OpenAI realtime proto
 - **StepFun**: the beta session shape with `pcm16` at 24 kHz. It takes no per-response `instructions` or `tool_choice`, so an instruction is sent as a user-role item before a `response.create` that carries only `modalities`. `response.cancelled` closes the utterance like a cancelled `response.done`.
 - **Gemini Live**: a different protocol (`BidiGenerateContent`), handled by a codec (`frontends/gemini_live.py`) that turns the adapter's outbound events into Gemini messages and Gemini messages back into realtime events. The first `session.update` becomes the `setup` message; later ones are dropped, because setup cannot change mid-session. Tool outputs become `toolResponse`, text and response instructions become `realtimeInput.text`, and there is no response cancel. Gemini reports whole function calls only, so Assist's partial-call form has nothing to complete there.
 
-The StepFun and Gemini wire formats follow the qwen-audio-agent project's provider implementations and each provider's documentation. They are covered by unit tests on both directions of the translation and have not yet been run against the live APIs from this code.
+The StepFun and Gemini wire formats follow each provider's published realtime protocol specification. They are covered by unit tests on both directions of the translation and have not yet been run against the live APIs from this code.
 
 ### OpenAI: GA and beta
 

@@ -3,8 +3,8 @@ import Cocoa
 import WebKit
 
 /// Frameless, transparent, always-on-top window. The page talks to this process
-/// with {op: nudge|save|quit}. Same idea as the qwen-audio-agent desktop orb:
-/// a native window, not a browser tab.
+/// with {op: nudge|save|quit} so the companion lives in a native floating window
+/// rather than a browser tab.
 final class Bridge: NSObject, WKScriptMessageHandler, WKUIDelegate {
     weak var window: NSWindow?
     let stateURL: URL
@@ -126,7 +126,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                 fputs(granted ? "microphone allowed\n" : "microphone denied\n", stderr)
                 guard !granted else { return }
                 web.evaluateJavaScript(
-                    "document.getElementById('pet-line').textContent = '系统没有允许麦克风。请到「系统设置 → 隐私与安全性 → 麦克风」打开 DuplexAgent。'"
+                    "document.getElementById('pet-line').textContent = 'Microphone access denied. Enable DuplexAgent in System Settings -> Privacy & Security -> Microphone.'"
                 ) { _, _ in }
             }
         }

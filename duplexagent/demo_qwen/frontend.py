@@ -1,19 +1,19 @@
-"""The demo's frontend: DashScope Qwen realtime, fed by a browser instead of a wav driver.
+"""The demo's frontend: a realtime speech model (Qwen by default), fed by a browser instead of a wav driver.
 
-A thin specialisation of the protocol adapter (``frontends/realtime.py``, dialect ``qwen``).
-Everything protocol-level stays there; this class adds what a live browser session needs:
+A thin specialisation of the protocol adapter (``frontends/realtime.py``, any dialect in
+``frontends/providers.py``). Everything protocol-level stays there; this class adds what a
+live browser session needs:
 
-* audio passthrough: the browser captures at the model's input rate (16 kHz), the model's
-  24 kHz output goes back untouched (the RSI live stack drives 24 kHz wavs and resamples;
-  the demo avoids that hop);
-* a wire-level tap (``on_wire``) so the session can react to *raw* DashScope events the
-  harness does not model: ``input_audio_buffer.speech_started`` (barge-in: flush the
-  browser's playback queue and cancel the response, the qwen-audio-agent production
-  pattern) and a cancelled ``response.done``;
+* audio passthrough: the browser captures at the provider's input rate (16 kHz on Qwen) and
+  plays its output rate (24 kHz), so nothing is resampled on the server (the RSI live stack
+  drives 24 kHz wavs and resamples; the demo avoids that hop);
+* a wire-level tap (``on_wire``) so the session can react to *raw* events the harness does
+  not model: ``input_audio_buffer.speech_started`` (barge-in: flush the browser's playback
+  queue and cancel the response) and a cancelled ``response.done``;
 * text turns and demo speech requests routed through the adapter's ``response.create``
   queue (DashScope rejects a request while the user speaks or a response is open);
-* a ``closed`` event with the close reason, so the bridge can renew the session when
-  DashScope drops it (it closes a session that produced no response for a while).
+* a ``closed`` event and ``close_reason``, so the bridge can renew the session when the
+  provider drops it (DashScope closes a session that produced no response for a while).
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ class QwenDemoFrontend(RealtimeFrontend):
             clock=clock,
             audio_rate=cfg.browser_in_rate,
         )
+        self._redact = cfg.redact
         self.on_wire: WireTap | None = None
         self.closed = asyncio.Event()
         self.close_reason = ""
@@ -65,15 +66,15 @@ class QwenDemoFrontend(RealtimeFrontend):
     async def request_speech(self, instructions: str, *, cue: str = "") -> None:
         """Demo-level speech request outside the harness (greeting). Tools disabled: a greeting
         must never turn into a delegation. DashScope refuses ``response.create`` on a conversation
-        with no user message ("conversation has no messages or no user message", measured), so a
+        with no user message ("conversation has no messages or no user message"), so a
         bracketed user-role cue is written first when ``cue`` is given."""
         if cue:
             await self._emit({"type": "conversation.item.create", "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": cue}]}})
         await self._request_response({"type": "response.create", "response": {"instructions": instructions, "tool_choice": "none"}})
 
     async def return_env_result(self, call_id: str, output: str, *, instructions: str, speak: bool = True) -> None:
-        """function_call_output + speak. Weather stays on the speech model (g9 env-function
-        path) instead of opening a worker task."""
+        """function_call_output + speak. An environment function (weather) or a ``perform``
+        call is answered on the speech model instead of opening a worker task."""
         await self._emit({"type": "conversation.item.create", "item": {"type": "function_call_output", "call_id": call_id, "output": output}})
         if not speak or self._user_speaking:
             return
@@ -134,7 +135,7 @@ class QwenDemoFrontend(RealtimeFrontend):
             self.close_reason = "cancelled"
             raise
         except Exception as exc:  # websockets.ConnectionClosed and friends
-            self.close_reason = f"{type(exc).__name__}: {str(exc)[:160]}" + (f" | {self.last_error}" if self.last_error else "")
+            self.close_reason = self._redact(f"{type(exc).__name__}: {str(exc)[:160]}" + (f" | {self.last_error}" if self.last_error else ""))
         finally:
             ticker.cancel()
             self.closed.set()

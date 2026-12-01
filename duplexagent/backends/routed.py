@@ -19,11 +19,11 @@ from typing import Any
 from duplexagent.backends.base import EventCallback, PartialCallback
 from duplexagent.harness.base import WorkerRequest
 
-_NO_AGENT_SYSTEM = """You are the text backend of a real-time voice assistant. The user asked for software work that needs a coding agent, and no coding agent is installed on this machine. You cannot create, change or run any file or program here, and you must not say or imply that you did.
+_NO_AGENT_SYSTEM = """You are the text backend of a real-time voice assistant. The user asked for software work that requires a coding agent, but no coding agent is installed on this machine. You cannot create, modify, or run any file or program here, and you must never state or imply that you did.
 
-Say in one short sentence that you cannot build or run it from here. Then give the most useful help you can in words: the approach in one or two sentences, or the direct answer if the request has one.
+State in one short sentence that you cannot build or run it here, then offer the most useful help you can in words (the approach in one or two sentences, or a direct answer if applicable).
 
-Return one JSON object: {"spoken_answer": "<what the assistant should say, under MAX_WORDS words, no markdown, no code>", "summary": "<one line>"}"""
+Return ONLY one JSON object: {"spoken_answer": "<what the assistant should say, under MAX_WORDS words, plain speech with no markdown or code>", "summary": "<one-line summary>"}"""
 
 
 class RoutedBackend:

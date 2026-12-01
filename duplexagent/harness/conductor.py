@@ -20,8 +20,10 @@ Editable data surface: ``genome/conductor/config.json``
   delivery_watch_ms        null: no watch; else if the frontend has not started speaking this many
                            ms after a delivery, one nudge is sent
   nudge_instructions       the nudge (response.create instruction)
+  failure_nudge_instructions  the nudge for a failed task (or one with an empty answer)
   nudge_channel            "request_response" (default) | "inject_context" (re-inject the result
-                           text with ``nudge_instructions`` as the narration instruction)
+                           text, or ``[TASK FAILED] <objective>``, with the nudge instruction as
+                           the narration instruction)
   max_nudges_per_task      default 1
 """
 
@@ -76,9 +78,14 @@ class Conductor(ConductorModule):
         if not ctx.capabilities.response_request:
             return []
         self._nudged[key] = self._nudged.get(key, 0) + 1
-        instr = str(self.cfg.get("nudge_instructions") or "You received the result of the task the user asked for and have not told them yet. Tell them now, in one or two sentences, in your own voice.")
-        if self.cfg.get("nudge_channel") == "inject_context" and ctx.capabilities.mid_session_context_injection and rec.result is not None:
-            text = "[TASK RESULT] " + rec.result.spoken_answer.strip()
+        answer = rec.result.spoken_answer.strip() if rec.result is not None and rec.result.status != "error" else ""
+        if answer:
+            instr = str(self.cfg.get("nudge_instructions") or "You received the result of the task the user asked for and have not told them yet. Tell them now, in one or two sentences, in your own voice.")
+            text = "[TASK RESULT] " + answer
+        else:
+            instr = str(self.cfg.get("failure_nudge_instructions") or "The task the user asked for could not be finished and you have not told them yet. Say so now in one short sentence in the user's language and offer to try again. Do not call tools.")
+            text = "[TASK FAILED] " + rec.spec.objective.strip()[:200]
+        if self.cfg.get("nudge_channel") == "inject_context" and ctx.capabilities.mid_session_context_injection:
             return [FrontendCommand.inject_context(text, "tool", origin="conductor", instructions=instr)]
         return [FrontendCommand.request_response(instr, origin="conductor")]
 

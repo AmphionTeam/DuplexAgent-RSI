@@ -4,8 +4,11 @@
     duplexagent decisions [--genome DIR]     the decision surfaces of a genome
     duplexagent sim [-n 40] [--out DIR]      run simulated conversations, score them, keep traces
     duplexagent trace PATH [--task ID]       read a session trace: tasks, decisions, what to look at
-    duplexagent rsi init|round|status|rollback --archive DIR
+    duplexagent rsi init|round|status|rollback|export --archive DIR
+    duplexagent agents [list|discover|attach|rename|close|run]   coding agents and their windows
+    duplexagent live [...]                   everyday scenarios through the real frontend (uses keys)
     duplexagent demo [...]                   the browser demo (Qwen realtime)
+    duplexagent voice [...]                  the front-desk voice with coding-agent windows
 
 ``sim`` and ``rsi`` at the ``sim`` level need no keys and no network.
 """
@@ -52,6 +55,12 @@ def load_dotenv(path: Path | None = None) -> list[str]:
     return loaded
 
 
+def _openrouter_key_file() -> Path:
+    """The text model's and the decision model's key file, as the runtime reads it."""
+    named = os.environ.get("DUPLEXAGENT_KEY_FILE", "").strip()
+    return Path(named).expanduser() if named else ROOT / "secrets" / "openrouter.key"
+
+
 def _key_state(*env_names: str, files: tuple[Path, ...] = ()) -> str:
     """Where a secret would come from. Says where, never what."""
     for name in env_names:
@@ -79,7 +88,7 @@ def _genome(arg: str | None) -> Path:
         return QWEN_REALTIME_GENOME
     p = Path(arg)
     if not (p / "manifest.json").is_file():
-        raise SystemExit(f"{p} is not a genome (no manifest.json)")
+        raise SystemExit(f"{p} is not a genome (no manifest.json); use basic, qwen or a genome directory")
     return p
 
 
@@ -134,7 +143,7 @@ def doctor(args: argparse.Namespace) -> int:
         problems.append(f"the selected speech frontend ({fe}) has no API key")
 
     # backend: text model
-    rp = resolve_provider(key_file=str(secrets / "openrouter.key"))
+    rp = resolve_provider(key_file=str(_openrouter_key_file()))
     llm = {"provider": rp.provider.name, "base_url": rp.base_url, "model": rp.model or "(the genome's worker/config.json)", "key": "set" if rp.api_key else ("not needed" if not rp.provider.needs_key else "missing"), "usable": rp.usable}
     report["backend_llm"] = llm
     lines += ["", f"backend     text model: provider {llm['provider']}  model {llm['model']}", f"  url {llm['base_url']}   key {llm['key']}"]
@@ -183,10 +192,15 @@ def doctor(args: argparse.Namespace) -> int:
     lines += ["", f"exam speech {type(tts).__name__} {tts.model}  key {'set' if tts.available() else 'missing (live exams fall back to silence)'}"]
 
     # decisions
-    transport = transport_from_env()
-    kind = (os.environ.get("DUPLEXAGENT_DECISION_TRANSPORT") or "jev").lower()
+    kind = (os.environ.get("DUPLEXAGENT_DECISION_TRANSPORT") or "jev").strip().lower()
+    try:
+        transport = transport_from_env()
+        transport_name = getattr(transport, "name", type(transport).__name__)
+    except ValueError as exc:
+        transport, transport_name = None, f"misconfigured ({exc})"
+        problems.append(f"decisions: {exc}")
     reaches = bool(getattr(transport, "blocking", False))
-    dec: dict[str, Any] = {"transport": getattr(transport, "name", type(transport).__name__), "kind": kind, "reaches_model": reaches, "key": _key_state("DUPLEXAGENT_DECISION_API_KEY", "OPENROUTER_API_KEY", files=(secrets / "openrouter.key",))}
+    dec: dict[str, Any] = {"transport": transport_name, "kind": kind, "reaches_model": reaches, "key": _key_state("DUPLEXAGENT_DECISION_API_KEY", "OPENROUTER_API_KEY", files=(_openrouter_key_file(),))}
     genome = _genome(args.genome)
     try:
         specs = load_specs(genome, strict=True)
@@ -198,13 +212,17 @@ def doctor(args: argparse.Namespace) -> int:
         problems.append(f"genome decisions: {exc}")
     report["decisions"] = dec
     lines += ["", f"decisions   transport {dec['transport']}   key {dec['key']}", spec_line]
-    if kind == "jev" and not reaches:
+    if kind == "jev" and transport is not None and not reaches:
         lines.append("  JEV is not reachable with this configuration (no key or no URL): every decision uses its declared fallback.")
 
     if args.probe:
         probe = _probe(genome)
         report["probe"] = probe
         lines += ["", "probe"] + [f"  {k}: {v}" for k, v in probe.items()]
+        if "service said:" in probe.get("decision worker.route", ""):
+            problems.append("the decision model did not answer (see probe); every decision uses its fallback rules. A region block needs DUPLEXAGENT_PROXY")
+        if not probe.get("backend text model", "").startswith("ok"):
+            problems.append("the backend text model did not answer (see probe)")
 
     report["problems"] = problems
     lines += ["", ("problems\n" + "\n".join(f"  - {p}" for p in problems)) if problems else "no problems found"]
@@ -216,18 +234,28 @@ def _probe(genome: Path) -> dict[str, str]:
     """One real decision and one real completion. Costs a fraction of a cent; opt-in."""
     from duplexagent.backends import OpenAICompatBackend
     from duplexagent.decisions import DecisionEngine, load_specs
+    from duplexagent.decisions.spec import build_spec
+    from duplexagent.decisions.transport import TransportError
     from duplexagent.harness.base import WorkerRequest
+    from duplexagent.harness.worker import Worker
 
     out: dict[str, str] = {}
     try:
         engine = DecisionEngine.from_env()
-        spec = load_specs(genome)["worker.route"]
-        v = engine.decide(spec, {"objective": "Write a Python script that renames my photos by date.", "user": "", "kind": "action"})
-        out["decision worker.route"] = f"value={v.value!r} source={v.source} reason={v.reason or '-'} confidence={v.confidence:.2f} {v.latency_ms:.0f}ms"
+        spec = load_specs(genome).get("worker.route") or build_spec("worker.route", Worker._ROUTE_DEFAULT, strict=False)
+        values = {"objective": "Write a Python script that renames my photos by date.", "user": "", "kind": "action"}
+        v = engine.decide(spec, values)
+        line = f"value={v.value!r} source={v.source} reason={v.reason or '-'} confidence={v.confidence:.2f} {v.latency_ms:.0f}ms"
+        if not v.by_model:
+            try:
+                engine.transport.ask(spec.render_state(values), {spec.name: spec.question()}, timeout_s=10)
+            except TransportError as exc:
+                line += f"  (service said: {exc.detail or exc.reason})"
+        out["decision worker.route"] = line
     except Exception as exc:
         out["decision worker.route"] = f"failed: {type(exc).__name__}: {exc}"
     try:
-        backend = OpenAICompatBackend(key_file=str(ROOT / "secrets" / "openrouter.key"))
+        backend = OpenAICompatBackend(key_file=str(_openrouter_key_file()))
         req = WorkerRequest(objective="probe", messages=[{"role": "user", "content": "Reply with the single word: ready"}], timeout_ms=30_000)
         raw = asyncio.run(backend.run(req))
         out["backend text model"] = f"error: {raw['error']}" if raw.get("error") else f"ok: {str(raw.get('content') or '')[:60]!r}"
@@ -244,7 +272,10 @@ def decisions_cmd(args: argparse.Namespace) -> int:
     from duplexagent.decisions.spec import CATALOG
 
     genome = _genome(args.genome)
-    specs = load_specs(genome, strict=True)
+    try:
+        specs = load_specs(genome, strict=True)
+    except ValueError as exc:  # SpecError, or a decisions.json that is not JSON
+        raise SystemExit(f"{_rel(genome)}: invalid decision surface: {exc}") from None
     data = {}
     lines = [f"genome {_rel(genome)}", ""]
     for did in sorted(set(CATALOG) | set(specs)):
@@ -280,7 +311,10 @@ def decisions_cmd(args: argparse.Namespace) -> int:
             for answer, meaning in spec.criteria.items():
                 lines.append(f"      {answer}: {meaning}")
         else:
-            lines.append(f"    answers: {', '.join(spec.criteria) or ('yes / no' if spec.type == 'noul' else '(given per ask)')}")
+            answers = ", ".join(spec.criteria) or ("yes / no" if spec.type == "noul" else "")
+            if entry and entry.dynamic:
+                answers = f"{answers} + options given per ask" if answers else "(given per ask)"
+            lines.append(f"    answers: {answers}")
         lines.append(f"    examples {len(spec.examples)}   fallback rules {len(spec.rules)}   default {spec.default!r}")
         lines.append("")
     _out(args, data, "\n".join(lines).rstrip())
@@ -413,7 +447,7 @@ def rsi(args: argparse.Namespace) -> int:
         if dst.exists():
             raise SystemExit(f"{dst} exists; choose a new directory")
         shutil.copytree(ar.genome_dir(version), dst, ignore=shutil.ignore_patterns("__pycache__", "QUALITY.json"))
-        _out(args, {"genome": version, "to": str(dst)}, f"{version} copied to {_rel(dst)}; run it with DUPLEXAGENT_LIVE_GENOME={dst} or --genome {dst}")
+        _out(args, {"genome": version, "to": str(dst)}, f"{version} copied to {_rel(dst)}; run it with --genome {dst} (sim, live) or DUPLEXAGENT_QDEMO_GENOME={dst} (demo)")
         return 0
     # round
     cfg = RoundConfig(
@@ -577,23 +611,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=doctor)
 
     p = sub.add_parser("decisions", help="list the decision surfaces of a genome")
-    p.add_argument("--genome", default=None)
+    p.add_argument("--genome", default=None, help="genome directory, 'basic' (default) or 'qwen'")
     p.add_argument("--full", action="store_true", help="print instructions and criteria")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=decisions_cmd)
 
     p = sub.add_parser("sim", help="run simulated conversations (no keys needed)")
-    p.add_argument("--genome", default=None)
+    p.add_argument("--genome", default=None, help="genome directory, 'basic' (default) or 'qwen'")
     p.add_argument("-n", type=int, default=0, help="first N scenarios of the pool (0 = all)")
     p.add_argument("--filter", default="", help="substring of the scenario id or a dynamic (refine, cancel, barge_in, ...)")
     p.add_argument("--profiles", default="perfect,noisy", help="simulated frontends: perfect, noisy, text_marker")
-    p.add_argument("--seeds", default="0")
+    p.add_argument("--seeds", default="0", help="comma-separated simulator seeds")
     p.add_argument("--decider", default="lexical", choices=["lexical", "replay", "jev", "off"], help="who answers decisions (jev and replay-with-key call the service)")
     p.add_argument("--cassette", default=None, help="replay: cassette path")
-    p.add_argument("--per-cell", type=int, default=1)
-    p.add_argument("--pool-seed", type=int, default=1)
+    p.add_argument("--per-cell", type=int, default=1, help="scenarios per cell of the seed pool")
+    p.add_argument("--pool-seed", type=int, default=1, help="seed of the scenario pool generator")
     p.add_argument("--out", default=None, help="write traces and sim.json here")
-    p.add_argument("--top", type=int, default=20)
+    p.add_argument("--top", type=int, default=20, help="failure signatures to list")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=sim)
 
@@ -601,34 +635,34 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("path", help="a .jsonl trace, or a directory (its newest trace)")
     p.add_argument("--task", default="", help="everything that touched one task (id prefix)")
     p.add_argument("--timeline", action="store_true", help="every row as one line")
-    p.add_argument("--stream", default="", help="comma-separated streams: frontend,command,module,jev,task,worker,guard,session")
+    p.add_argument("--stream", default="", help="comma-separated streams: frontend,command,module,jev,task,worker,guard,conductor,session")
     p.add_argument("--decisions", action="store_true", help="only the decision rows")
     p.add_argument("--all", action="store_true", help="timeline: keep partial transcripts and ledger transitions")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=trace)
 
     p = sub.add_parser("rsi", help="the self-improvement loop")
-    p.add_argument("action", choices=["init", "round", "status", "rollback", "export"])
+    p.add_argument("action", choices=["init", "round", "status", "rollback", "export"], help="init an archive, run a round, show status, move HEAD back, or copy a genome out")
     p.add_argument("version", nargs="?", default="", help="rollback / export: genome version (g3)")
-    p.add_argument("--archive", default="runs/rsi/archive")
+    p.add_argument("--archive", default="runs/rsi/archive", help="archive directory: pools, genomes, rounds, ledger")
     p.add_argument("--genome", default=None, help="init: the seed genome")
     p.add_argument("--per-cell", type=int, default=1, help="init: scenarios per cell of the seed pool")
-    p.add_argument("--pool-seed", type=int, default=20260915)
-    p.add_argument("--level", default="sim", choices=["sim", "live"])
-    p.add_argument("--decider", default="lexical", choices=["lexical", "replay", "jev", "off"])
-    p.add_argument("--cassette", default=None)
+    p.add_argument("--pool-seed", type=int, default=20260915, help="init: seed of the scenario pool generator")
+    p.add_argument("--level", default="sim", choices=["sim", "live"], help="sim: simulator, no keys; live: the real speech frontend (uses your keys)")
+    p.add_argument("--decider", default="lexical", choices=["lexical", "replay", "jev", "off"], help="who answers decisions (jev and replay-with-key call the service)")
+    p.add_argument("--cassette", default=None, help="replay: cassette path")
     p.add_argument("--editor", default="heuristic", help="heuristic (offline) | llm | codex | directory (a human or an agent writes the patch)")
     p.add_argument("--model", default=None, help="editor model")
-    p.add_argument("--rounds", type=int, default=1)
+    p.add_argument("--rounds", type=int, default=1, help="rounds to run; stops early when nothing is left to fix")
     p.add_argument("--round", type=int, default=None, help="run this round number again (directory editor: after the patches were written)")
-    p.add_argument("--candidates", type=int, default=3)
-    p.add_argument("--profiles", default="perfect,noisy")
-    p.add_argument("--seeds", default="0")
+    p.add_argument("--candidates", type=int, default=3, help="patches the editor proposes per round")
+    p.add_argument("--profiles", default="perfect,noisy", help="simulated frontends: perfect, noisy, text_marker")
+    p.add_argument("--seeds", default="0", help="comma-separated simulator seeds")
     p.add_argument("--directed", type=int, default=0, help="new scenarios generated around this round's failures")
     p.add_argument("--llm-curator", action="store_true", help="let a model curate the round pool (needs a key)")
-    p.add_argument("--pool-size", type=int, default=None)
-    p.add_argument("--protect-size", type=int, default=None)
-    p.add_argument("--reason", default="")
+    p.add_argument("--pool-size", type=int, default=None, help="scenarios in the round pool (default: the whole dev pool)")
+    p.add_argument("--protect-size", type=int, default=None, help="scenarios of the protect pool the gate replays")
+    p.add_argument("--reason", default="", help="rollback: why, kept in the ledger")
     p.add_argument("--to", default="", help="export: destination directory")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=rsi)
@@ -644,17 +678,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--workspace", default="", help="attach: the session's directory when it cannot be discovered")
     p.add_argument("--workspace-root", default="runs/workspaces", help="run: where a new window's directory goes")
     p.add_argument("--windows", default="", help="registry file (default ~/.duplexagent/agent_windows.json)")
-    p.add_argument("--timeout", type=int, default=600)
-    p.add_argument("-n", type=int, default=20)
+    p.add_argument("--timeout", type=int, default=600, help="run: seconds the agent may take")
+    p.add_argument("-n", type=int, default=20, help="discover: sessions to list")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=agents_cmd)
 
     p = sub.add_parser("live", help="everyday scenarios, spoken into the real frontend (uses your keys)")
     p.add_argument("--scenarios", default="", help="JSONL file of scenarios (default: DUPLEXAGENT_LIVE_SCENARIOS, else the built-in examples)")
     p.add_argument("--only", default="", help="scenario ids containing this")
-    p.add_argument("--list", action="store_true")
-    p.add_argument("--genome", default=None)
-    p.add_argument("--out", default="")
+    p.add_argument("--list", action="store_true", help="list the scenarios and exit")
+    p.add_argument("--genome", default=None, help="genome directory, 'basic' or 'qwen' (default: DUPLEXAGENT_LIVE_GENOME, else qwen on Qwen, basic otherwise)")
+    p.add_argument("--out", default="", help="report directory (default runs/live/product-<time>)")
     p.add_argument("--max-after", type=int, default=300, help="seconds to wait for work after the last user turn")
     p.set_defaults(fn=live_cmd)
 

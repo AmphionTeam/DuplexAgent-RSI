@@ -1,23 +1,23 @@
-"""g9 conductor: default delivery-watch behaviour plus *multiple-choice completion*.
+"""Qwen conductor: default delivery-watch behavior plus *multiple-choice completion*.
 
-Observed on qwen-audio-3.0-realtime-flash (dev slice, 14/119 MCQ items): the frontend's turn
-detector closes the user turn after the question stem ("Which of the following windings are
-necessary in all DC machines?") because it is semantically complete, and the frontend hands the
-stem over before the options ("A ... B ... C ... D ... what is the answer") have been heard. The
-worker then answers free-form, and when the options arrive the frontend either narrates the stale
-result or opens a second task; the official extractor finds no letter.
+Observed on realtime speech models when handling spoken multiple-choice questions: the
+frontend's turn detector can close the user turn right after the question stem ("Which of
+the following windings are necessary in all DC machines?") because it sounds semantically
+complete, handing off the stem before the options ("A ... B ... C ... D ...") are heard.
+The worker then answers free-form, and when the options arrive the frontend may narrate
+the stale result or spawn a duplicate task without an option letter.
 
-Fix within P1 (a task only starts from a frontend signal): when a *final* user transcript that
-carries the answer options arrives, and the most recent task of this turn was handed over without
-options, the conductor asks the frontend (``response.create`` instruction) to call ``refine_task``
-with the complete question, stem plus options, spelled out for it. The frontend emits the signal;
-Intake turns it into a new version of the same task; the worker answers the letter. If the frontend
-already opened a task with the full question on its own, the g9 intake treats the refine as a
-duplicate, so the nudge is idempotent.
+Fix within P1 (a task only starts from a frontend signal): when a *final* user transcript
+carrying the answer options arrives and the most recent task of this turn was handed over
+without options, the conductor asks the frontend (via ``response.create`` instructions) to
+call ``refine_task`` with the complete question (stem plus options). The frontend emits the
+signal, Intake opens a new version of the same task, and the worker returns the option
+letter. If the frontend already submitted the full question on its own, this genome's intake
+treats the refine as a duplicate, making the nudge idempotent.
 
-Config (``conductor/config.json``): ``mcq_completion`` (default true), ``mcq_completion_window_ms``
-(how long after a stem-only handoff the options may arrive; default 45000), ``mcq_option_letters``
-(distinct option letters required in the transcript; default 3).
+Config (``conductor/config.json``): ``mcq_completion`` (default true),
+``mcq_completion_window_ms`` (how long after a stem-only handoff options may arrive; default
+45000), ``mcq_option_letters`` (distinct option letters required in the transcript; default 3).
 """
 
 from __future__ import annotations
@@ -45,11 +45,11 @@ def has_options(text: str, n: int = 3) -> bool:
     return len(option_letters(text)) >= n
 
 
-# the worker's result: "The answer is B, ..." (g9 worker shapes it so)
+# the worker's result: "The answer is B, ..." (this genome's worker shapes it so)
 _RESULT_LETTER = re.compile(r"\banswer is\s*:?\s*\(?([A-Da-d])(?![A-Za-z])")
-# what the official VoiceBench extractor is certain to accept in spoken text: "answer is b", "option
-# c." / "option c," / "option c:", "is b." / "is b," / "is b:" / "is (b)". Deliberately narrower
-# than the extractor (a missed match costs one redundant sentence; a false match costs the item).
+# Strict spoken-letter patterns accepted by standard MCQ extractors ("answer is b",
+# "option c.", "is b.", "is (b)"). Deliberately narrow: a missed match only triggers one
+# short clarification sentence, whereas a false match drops the letter entirely.
 _SPOKEN_LETTER = re.compile(r"\b(?:answer is|answer is option|option|is)\s+\(?([a-d])(?:[\.,:\)]|$)")
 
 
@@ -110,11 +110,10 @@ class Conductor(DefaultConductor):
 
     # -- letter check: the frontend narrated a multiple-choice result without the option letter ----
     def _letter_check(self, ctx: HarnessContext, said: str) -> list[FrontendCommand]:
-        """Observed (6/119 MCQ items): the worker answers "The answer is B, 200°F ..." and the frontend
-        paraphrases it into "The maximum air temperature ... is 200°F", dropping the letter the
-        question asked for. The narration is checked against the letter patterns the official
-        extractor accepts; when none is present, one response.create asks for the one-sentence
-        form. A short acknowledgement ("Let me handle that.") is not a narration and is skipped."""
+        """When the worker answers "The answer is B, 200°F ..." and the frontend paraphrases
+        it without the option letter ("The maximum air temperature ... is 200°F"), issue one
+        short follow-up response request asking it to state the letter explicitly. Short
+        acknowledgements ("Let me handle that.") are skipped."""
         if not self.letter_check or not said or not ctx.capabilities.response_request:
             return []
         rec = self._delivered_mcq_task(ctx)

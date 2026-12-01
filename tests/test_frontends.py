@@ -151,6 +151,21 @@ async def test_two_calls_of_one_tool_in_one_response_are_answered_once():
     assert len(outputs) == 2 and len(creates) == 1 and fe.n_response_coalesced == 1 and not fe._pending_responses
 
 
+async def test_a_result_drops_an_acknowledgement_that_has_not_been_sent():
+    """Measured: the acceptance receipt and the result were spoken as one reply, and
+    "do not state the result" won, so the user heard the acknowledgement only."""
+    fe = frontend("qwen", model="qwen-audio-3.0-realtime-flash")
+    await configure(fe)
+    fe._response_active = True
+    await fe.send(FrontendCommand.handoff_result("c1", {"status": "accepted", "note": "ack"}, origin="hold"))
+    await fe.send(FrontendCommand.inject_context("[TASK RESULT] 17% of 2340 is 397.8.", "tool", origin="deliver"))
+    assert [e.get("_kind") for e in fe._pending_responses] == ["result"]
+    fe._response_active = False
+    await fe._flush_pending_response()
+    create = fe._ws.sent[-1]
+    assert create["type"] == "response.create" and "_kind" not in create and "_item" not in create
+
+
 async def test_a_result_and_a_status_reply_waiting_together_get_one_response():
     """Measured: a delivered result and a task_status reply queued behind the same response;
     each got its own response.create and the second repeated the first's update."""
@@ -260,6 +275,9 @@ async def test_gemini_setup_audio_and_tool_response_on_the_wire():
     await fe.send(FrontendCommand(type="configure", instructions="again"))
     assert len(fe._ws.sent) == 1  # setup cannot change mid-session
     await fe.send_audio(b"\x00\x00" * 160)
+    assert len(fe._ws.sent) == 1  # audio waits for setupComplete
+    fe._ingest({"setupComplete": {}})
+    await fe.send_audio(b"\x00\x00" * 160)
     assert fe._ws.sent[1]["realtimeInput"]["audio"]["mimeType"] == "audio/pcm;rate=16000"
     events = [e for m in [{"toolCall": {"functionCalls": [{"id": "c1", "name": "spawn_task", "args": {"objective": "weather"}}]}}] for e in fe._ingest(m)]
     calls = [e for e in events if e.type == "agent_handoff"]
@@ -286,3 +304,63 @@ def test_gemini_server_content_becomes_turns_and_speech():
     done = fe._ingest({"serverContent": {"turnComplete": True}})
     assert any(e.type == "agent_transcript" and e.final and e.text == "晴" for e in done)
     assert [e.reason for e in done if e.type == "agent_speech_stopped"] == ["completed"]
+
+
+async def test_connect_url_headers_and_proxy(monkeypatch):
+    from types import SimpleNamespace
+
+    from duplexagent.frontends import realtime
+
+    calls = []
+
+    async def connect(url, **kw):
+        calls.append((url, kw))
+        return FakeSocket()
+
+    monkeypatch.setattr(realtime, "websockets", SimpleNamespace(connect=connect))
+    for k in ("DUPLEXAGENT_WS_PING_INTERVAL", "DUPLEXAGENT_WS_PING_TIMEOUT"):
+        monkeypatch.delenv(k, raising=False)
+    await RealtimeFrontend(dialect="openai", api_key="k", model="gpt-realtime", url="wss://host/openai/realtime?api-version=1").connect()
+    url, kw = calls[-1]
+    assert url == "wss://host/openai/realtime?api-version=1&model=gpt-realtime"
+    assert kw["additional_headers"] == {"Authorization": "Bearer k"} and "proxy" not in kw
+    await RealtimeFrontend(dialect="qwen", api_key="k", model="qwen-audio-3.0-realtime-flash").connect()
+    url, kw = calls[-1]
+    assert url.endswith("/realtime?model=qwen-audio-3.0-realtime-flash") and kw["proxy"] is None and kw["ping_interval"] is None
+    await RealtimeFrontend(dialect="gemini", api_key="g", model="gemini-3.8-live").connect()
+    url, kw = calls[-1]
+    assert url.endswith("BidiGenerateContent?key=g") and "additional_headers" not in kw
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 0
+
+    def now_ms(self):
+        return self.t
+
+
+async def test_user_audio_waits_for_the_first_session_update_to_be_acknowledged():
+    clock = _Clock()
+    fe = frontend("qwen", clock=clock)
+    await fe.send(FrontendCommand.configure("I", []))
+    await fe.send_audio(b"\x01\x00")
+    await fe.send_audio(b"\x02\x00")
+    appends = lambda: [e["audio"] for e in fe._ws.sent if e["type"] == "input_audio_buffer.append"]  # noqa: E731
+    assert appends() == []
+    fe.translate({"type": "session.updated"}, 1500)
+    await fe.send_audio(b"\x03\x00")
+    assert appends() == ["AQA="]  # the oldest held frame; the rest stays queued so it plays at frame rate
+    assert fe.audio_backlog_ms() == 160
+
+
+async def test_held_audio_is_released_when_the_update_is_never_acknowledged():
+    clock = _Clock()
+    fe = frontend("qwen", clock=clock)
+    await fe.send(FrontendCommand.configure("I", []))
+    await fe.send_audio(b"\x01\x00")
+    clock.t = fe._HOLD_AUDIO_MS
+    await fe.send_audio(b"\x02\x00")
+    assert sum(e["type"] == "input_audio_buffer.append" for e in fe._ws.sent) == 1
+    await fe.send_audio(b"\x03\x00")
+    assert sum(e["type"] == "input_audio_buffer.append" for e in fe._ws.sent) == 2

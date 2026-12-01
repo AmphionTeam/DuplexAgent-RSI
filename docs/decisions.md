@@ -24,7 +24,8 @@ The engine fixes which decisions exist, what fields each may put in its state, a
 | `intake.targets` | is a control turn about this task | noul | yes / no |
 | `worker.skill` | which one skill card handles the task | choice | skill names |
 | `worker.route` | text model or coding agent | choice | `llm`, `agent` |
-| `worker.window` | an unnamed request while a coding-agent window was used recently: continue it or new work | choice | `continue`, `new` |
+| `worker.window` | an unnamed request while one coding-agent window was used recently: continue it or start new work | choice | `continue`, `new` |
+| `worker.window_pick` | an unnamed request while several coding-agent windows were used recently: pick which window to continue, or start new work | choice | window ids (`window1`, ...), `new` |
 
 A `noul` is a yes/no probability. It counts only when it is at least `margin` away from 0.5.
 

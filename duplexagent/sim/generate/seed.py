@@ -148,23 +148,44 @@ _STATUS = ["Is it done yet?", "How's that coming along?", "Any update on that?"]
 _FOLLOW_UP = ["And what about the day after?", "Can you double that?", "Say that again slower."]
 
 
+# Mandarin counterparts of the English perturbation phrases; each list has the length of its
+# English list so a Mandarin request consumes the generator's random stream identically
+_ZH_FILLERS = ["嗯，", "呃，", "那个，", "就是，"]
+_ZH_DISTRACTOR = ["哎等一下，我家狗在叫。好了，", "我姐昨天还问过我这个：", "对了，随便问一个，"]
+_ZH_PARAPHRASE = ["嘿，快问一下：", "那个，我想问一下，", "你能告诉我吗，"]
+_ZH_DIGITS = "零一二三四五六七八九"
+
+
+def _is_zh(text: str) -> bool:
+    return any("\u4e00" <= c <= "\u9fff" for c in text)
+
+
 def _perturb(text: str, kind: str, rng: random.Random) -> str:
+    zh = _is_zh(text)
     if kind == "self_repair":
         words = text.split()
         if len(words) > 3:
             i = rng.randint(1, len(words) - 2)
-            words.insert(i, rng.choice(["um,", "uh,", "like,", "you know,"]))
+            words.insert(i, rng.choice(_ZH_FILLERS if zh else ["um,", "uh,", "like,", "you know,"]))
             if len(words) > 6 and rng.random() < 0.5:
                 j = rng.randint(1, len(words) - 2)
                 words.insert(j, words[j - 1])  # repetition repair
         return " ".join(words)
     if kind == "distractor":
+        if zh:
+            return rng.choice(_ZH_DISTRACTOR) + text
         return rng.choice(["Oh hang on, my dog is barking. Anyway, ", "So my sister asked me this yesterday: ", "Okay so, random question, "]) + text[0].lower() + text[1:]
     if kind == "no_tools_instruction":
+        if zh:
+            return text.rstrip("?.？。") + "？你直接告诉我就行，不用去查。"
         return text.rstrip("?.") + "? Just tell me quickly, you don't need to look anything up."
     if kind == "paraphrase":
+        if zh:
+            return rng.choice(_ZH_PARAPHRASE) + text
         return rng.choice(["Hey, quick one: ", "So, I was wondering, ", "Could you tell me, "]) + text[0].lower() + text[1:]
     if kind == "spelled_numbers":
+        if zh:
+            return "".join("".join(_ZH_DIGITS[int(c)] for c in tok) if tok.isdigit() and len(tok) <= 2 else tok for tok in _split_keep(text))
         table = {"0": "zero", "1": "one", "2": "two", "3": "three", "4": "four", "5": "five", "6": "six", "7": "seven", "8": "eight", "9": "nine"}
         return "".join(" ".join(table[c] for c in tok) if tok.isdigit() and len(tok) <= 2 else tok for tok in _split_keep(text))
     if kind == "spelled_entities":

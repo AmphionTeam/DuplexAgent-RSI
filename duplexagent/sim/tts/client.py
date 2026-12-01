@@ -190,8 +190,8 @@ ELEVENLABS_VOICES = {
     "sal": "cjVigY5qzO86Huf0OWal",  # Eric
     "leo": "nPczCjzI2devNBz1zQrb",  # Brian
 }
-# Chinese text goes to native Mandarin library voices: an English voice speaking Chinese was
-# misheard by Qwen ASR ("要不要带伞" -> "有没有大风"); library voices need no voice slot.
+# Chinese text uses native Mandarin library voices: English voices speaking Mandarin
+# are frequently misheard by ASR; library voices require no custom voice slot.
 ELEVENLABS_VOICES_ZH = {
     "eve": "hkfHEbBvdQFNX4uWHqRF",  # Stacy
     "ara": "ByhETIclHirOlWnWKhHc",  # Shan Shan

@@ -4,11 +4,12 @@ collaboration in full-duplex speech agents.
 Layers
 ------
 core      typed event protocol, task ledger, tracing, session engine
-harness   the seven modules whose config/code form the editable *genome*
+harness   the eight modules whose config/code form the editable *genome*
+decisions typed decision specs, the decision engine and its transports (JEV, replay, lexical)
 frontends adapters for realtime speech APIs (Qwen, OpenAI, StepFun, Gemini Live) and the simulator
-backends  asynchronous workers (mock, OpenAI-compatible agent + skills)
+backends  asynchronous workers (mock, OpenAI-compatible model + skills, coding agents)
 sim       scenario schema, simulator, scorer, failure signatures, scenario generation
 rsi       the outer improvement loop (observe/diagnose/propose/validate/execute/gate/ledger)
 """
 
-__version__ = "1.0.0a0"
+__version__ = "0.2.0"

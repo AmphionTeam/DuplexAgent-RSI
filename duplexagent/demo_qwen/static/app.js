@@ -1,20 +1,19 @@
-/* Duplex Agent demo client, Qwen-Audio-Realtime line:
-   mic (PCM16 16 kHz) -> ws -> DashScope Qwen realtime / harness -> ws -> speaker (PCM16 24 kHz),
+/* DuplexAgent demo client:
+   mic (PCM16 at the provider's input rate) -> ws -> realtime speech model + harness -> ws -> speaker (PCM16 at its output rate),
    plus a live rendering of the harness trace (conversation, tasks, tools, pipeline, orchestration). */
 (() => {
   let IN_RATE = 16000, IN_FRAME = 320;       // 20 ms frames; Qwen takes 16 kHz, GPT Realtime takes 24 kHz
   let OUT_RATE = 24000;                      // model output rate; the AudioContext runs at it
+  const FE_LABELS = { qwen: "Qwen-Realtime", openai: "GPT Realtime", stepfun: "StepFun Realtime", gemini: "Gemini Live" };
+  const feLabel = (name) => FE_LABELS[name || (S.config && S.config.frontend && S.config.frontend.name) || "qwen"] || name;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const plain = (s) => String(s ?? "").replace(/\*\*|__|`+|^#+\s*/gm, "").replace(/\*(\S)/g, "$1").trim(); // the realtime model sometimes emits markdown in its transcript
   const el = {
-    chipPool: $("chip-pool"),
     pill: $("status-pill"), statusText: $("status-text"), refreshBtn: $("refresh-btn"), micBtn: $("mic-btn"), micLabel: $("mic-label"),
     messages: $("messages"), convMeta: $("conv-meta"), suggestions: $("suggestions"), textForm: $("text-form"), textInput: $("text-input"),
     orbState: $("orb-state"), caption: $("live-caption"), viviFace: $("vivi-face"), viviEnergy: $("vivi-energy"), viviStatus: $("vivi-status"), pipeline: $("pipeline"),
     tasks: $("tasks"), tasksEmpty: $("tasks-empty"), taskMeta: $("task-meta"),
-    appEmpty: $("app-empty"), appFrame: $("app-frame"), appBar: $("app-bar"), appTitle: $("app-title"), appOpen: $("app-open"), appReload: $("app-reload"), appMeta: $("app-meta"),
-    agentLog: $("agent-log"), agentLogLines: $("agent-log-lines"), agentLogMeta: $("agent-log-meta"),
     trace: $("trace"), traceVerbose: $("trace-verbose"), footLeft: $("foot-left"), footRight: $("foot-right"),
   };
 
@@ -24,7 +23,7 @@
     buffered: 0, outLevel: 0, inLevel: 0, agentSpeaking: false, userSpeaking: false,
     userPartial: null, agentPartial: null, pendingResult: false, pendingNudge: false, lastAgentFinal: "",
     tasks: new Map(), taskOrder: [], toolsByCall: new Map(),
-    stats: { in: 0, out: 0, clears: 0 }, lastTraceT: 0, lastTraceWall: performance.now(), currentJob: null,
+    stats: { in: 0, out: 0, clears: 0 }, lastTraceT: 0, lastTraceWall: performance.now(),
     sessionId: null, generation: 0, renewals: 0, sessionStart: 0, fatal: false, lastDeliverAt: -1e9,
   };
   const playbackActive = () => S.buffered > 0.02;
@@ -147,7 +146,7 @@
     switch (ev.type) {
       case "session.ready":
         S.sessionId = ev.session_id; S.generation = ev.generation || 1; S.sessionStart = performance.now(); S.fatal = false;
-        if (S.generation === 1) addSystem(`session ${ev.session_id} · harness ${ev.genome} · Qwen-Realtime`);
+        if (S.generation === 1) addSystem(`session ${ev.session_id} · harness ${ev.genome} · ${feLabel(ev.frontend && ev.frontend.name)}`);
         sendJson({ type: "view", mode: "pet" });
         refreshState(); break;
       case "session.renewing":
@@ -161,10 +160,8 @@
       case "audio.clear": clearPlayback(); S.agentSpeaking = false; S.stats.clears++; if (S.agentPartial) markInterrupted(); refreshState(); break;
       case "trace": onTrace(ev); break;
       case "tool.started": onToolStart(ev); break;
-      case "tool.progress": onToolProgress(ev); break;
       case "tool.finished": onToolFinish(ev); break;
       case "tool.deduped": addTraceRaw({ t_ms: ev.t_ms, stream: "demo", kind: "tool_deduped", text: ev.name }); break;
-      case "app.ready": onAppReady(ev); break;
       case "session.status": S.connected = ev.connected; S.renewals = ev.renewals || S.renewals; break;
       case "pong": S.connected = ev.connected; break;
       default: break;
@@ -322,7 +319,7 @@
       <div class="task-steps">${stepHtml}</div>
       <div class="step-labels"><span>handoff</span><span>worker</span><span>answer</span><span>spoken</span></div>
       ${toolsHtml ? `<div class="tools">${toolsHtml}</div>` : ""}
-      ${t.answer && t.status !== "cancelled" ? `<div class="task-answer"><small>${t.spoken_ms ? "spoken to the user" : t.status === "done" ? "delivered through Qwen-Realtime" : "current result · waiting for a speaking window"}</small>${esc(t.answer)}</div>` : ""}
+      ${t.answer && t.status !== "cancelled" ? `<div class="task-answer"><small>${t.spoken_ms ? "spoken to the user" : t.status === "done" ? `delivered through ${feLabel()}` : "current result · waiting for a speaking window"}</small>${esc(t.answer)}</div>` : ""}
       ${t.error && !t.answer ? `<div class="task-answer" style="border-color:var(--danger)"><small>failed</small>${esc(t.error)}</div>` : ""}
       ${t.wait && t.status !== "done" ? `<div class="task-wait">${esc(t.wait)}</div>` : ""}
       ${t.wait && t.status === "done" ? `<div class="task-wait">${esc(t.wait)}</div>` : ""}
@@ -337,33 +334,20 @@
     const tool = { call_id: ev.call_id, name: ev.name, args: ev.arguments, status: "running", started: ev.t_ms };
     S.toolsByCall.set(ev.call_id, { tool, task: t });
     if (t) { t.tools.push(tool); renderTask(t); }
-    if (ev.name === "code_agent") { el.chipPool.classList.add("active", "coding"); showAgentLog(ev.arguments && ev.arguments.title); }
     light("worker");
-  }
-  function onToolProgress(ev) {
-    if (ev.name === "code_agent") {
-      showAgentLog(ev.title);
-      const ln = document.createElement("div"); ln.className = `ln ${ev.phase || ""}`;
-      ln.innerHTML = `<span class="ph">${esc(ev.phase || "")}</span><span>${esc(ev.text || "")}</span>`;
-      el.agentLogLines.appendChild(ln); el.agentLogLines.scrollTop = el.agentLogLines.scrollHeight;
-      el.agentLogMeta.textContent = ev.elapsed_s ? `${ev.elapsed_s}s` : "";
-      const rec = S.toolsByCall.get(ev.call_id); if (rec) { rec.tool.progress = ev.text; if (rec.task) renderTask(rec.task); }
-    }
   }
   function onToolFinish(ev) {
     const rec = S.toolsByCall.get(ev.call_id);
     if (rec) { rec.tool.status = ev.ok ? "ok" : "error"; rec.tool.ms = ev.ms; rec.tool.result = ev.result; if (rec.task) renderTask(rec.task); }
-    if (ev.name === "code_agent") { el.chipPool.classList.remove("coding"); el.agentLogMeta.textContent = `${(ev.ms / 1000).toFixed(0)}s · ${ev.ok ? "done" : "failed"}`; }
   }
   function renderTool(tool) {
-    const cls = tool.name === "code_agent" ? "code" : "";
     const ms = tool.ms != null ? `${tool.ms >= 1000 ? (tool.ms / 1000).toFixed(1) + " s" : tool.ms + " ms"}` : `<span class="spinner" style="display:inline-block;width:10px;height:10px;border-width:2px"></span>`;
     const args = tool.args ? Object.values(tool.args).map(String).join(" · ") : "";
-    return `<div class="tool"><div class="tool-head"><span class="tool-name ${cls}">${esc(tool.name)}</span><span class="tool-args" title="${esc(args)}">${esc(args)}</span><span class="tool-ms">${ms}</span></div>${renderToolBody(tool)}</div>`;
+    return `<div class="tool"><div class="tool-head"><span class="tool-name">${esc(tool.name)}</span><span class="tool-args" title="${esc(args)}">${esc(args)}</span><span class="tool-ms">${ms}</span></div>${renderToolBody(tool)}</div>`;
   }
   function renderToolBody(tool) {
     const r = tool.result;
-    if (!r) return tool.progress ? `<div class="tool-body" style="color:var(--text-3);font-size:12px">${esc(tool.progress)}</div>` : "";
+    if (!r) return "";
     if (r.error) return `<div class="tool-body" style="color:var(--danger)">${esc(r.error)}</div>`;
     if (tool.name === "calculate") return `<div class="tool-body"><span class="big">${esc(String(r.result))}</span> <span style="color:var(--text-3)">= ${esc(r.expression || "")}</span></div>`;
     if (tool.name === "get_weather") {
@@ -378,7 +362,6 @@
       const items = (r.results || []).slice(0, 4).map((x) => `<div class="res"><span class="res-title">${esc(x.title || "")}</span><span class="res-site">${esc(x.site || "")}${x.published ? " · " + esc(x.published.slice(0, 10)) : ""}</span>${x.summary ? `<span class="res-sum">${esc(x.summary)}</span>` : ""}</div>`).join("");
       return `<div class="tool-body results">${items || "<span style='color:var(--text-3)'>no results</span>"}</div>`;
     }
-    if (tool.name === "code_agent") return `<div class="tool-body">${esc(r.title || "")} · ${(r.files || []).length} file(s) · ${r.elapsed_s || ""}s ${r.summary ? `<div style="color:var(--text-3);font-size:12px;margin-top:3px">${esc(r.summary)}</div>` : ""}</div>`;
     return `<div class="tool-body" style="font-family:var(--mono);font-size:11.5px;color:var(--text-3)">${esc(JSON.stringify(r).slice(0, 240))}</div>`;
   }
   function tickTimers() {
@@ -389,17 +372,6 @@
     });
   }
   setInterval(tickTimers, 200);
-
-  // ------------------------------------------------------------------ apps (code agent)
-  function showAgentLog(title) { el.agentLog.hidden = false; if (title) el.appMeta.textContent = `building “${title}”…`; el.chipPool.classList.add("active", "coding"); }
-  function onAppReady(app) {
-    S.currentJob = app.job;
-    el.appEmpty.hidden = true; el.appFrame.hidden = false; el.appFrame.src = app.url + `?v=${Date.now()}`;
-    el.appBar.hidden = false; el.appTitle.textContent = app.title; el.appOpen.href = app.url; el.appMeta.textContent = `${app.title} · ${app.elapsed_s}s · ${app.files.length} file(s)`;
-    addSystem(`▦ built “${app.title}” in ${app.elapsed_s}s — shown on the right`);
-    setTimeout(() => { try { el.appFrame.contentWindow.focus(); } catch {} }, 800);
-  }
-  el.appReload.onclick = () => { if (el.appFrame.src) el.appFrame.src = el.appFrame.src.split("?")[0] + `?v=${Date.now()}`; };
 
   // ------------------------------------------------------------------ trace panel
   const QUIET = new Set(["user_transcript", "agent_transcript", "transition", "agent_handoff_partial", "assist_skipped"]);
@@ -496,31 +468,21 @@
   function clearSurface() {
     S.tasks.clear(); S.taskOrder = []; S.toolsByCall.clear();
     S.userPartial = null; S.agentPartial = null; S.lastAgentFinal = ""; S.pendingResult = false; S.pendingNudge = false;
-    S.agentSpeaking = false; S.userSpeaking = false; S.currentJob = null;
+    S.agentSpeaking = false; S.userSpeaking = false;
     S.sessionId = null; S.generation = 0; S.renewals = 0; S.stats.in = 0; S.stats.out = 0; S.stats.clears = 0;
     S.inLevel = 0; S.outLevel = 0; S.lastDeliverAt = -1e9; S.fatal = false;
     el.messages.replaceChildren();
     if (el.trace) el.trace.replaceChildren();
-    el.agentLogLines.replaceChildren();
     el.tasks.querySelectorAll(".task").forEach((n) => n.remove());
     el.tasksEmpty.hidden = false;
     el.convMeta.textContent = "say hello to begin";
     el.taskMeta.textContent = "none yet";
-    el.appMeta.textContent = "no app yet";
     el.caption.textContent = "";
     el.viviFace.textContent = "—";
     el.viviEnergy.textContent = "—";
     setViviPose("idle", "idle");
-    el.agentLog.hidden = true;
-    el.agentLogMeta.textContent = "";
-    el.appBar.hidden = true;
-    el.appTitle.textContent = "";
-    el.appOpen.removeAttribute("href");
-    el.appFrame.removeAttribute("src");
-    el.appFrame.hidden = true;
-    el.appEmpty.hidden = false;
-    el.chipPool.classList.remove("active", "coding");
     document.querySelector(".chip-fe").classList.remove("active");
+    document.querySelector(".chip-be").classList.remove("active");
     if (el.pipeline) el.pipeline.querySelectorAll(".lit").forEach((n) => n.classList.remove("lit"));
     Object.keys(litTimers).forEach((m) => { clearTimeout(litTimers[m]); delete litTimers[m]; });
     el.footRight.textContent = "";
@@ -574,10 +536,12 @@
     const fe = c.frontend || {};
     if (fe.in_rate) { IN_RATE = fe.in_rate; IN_FRAME = Math.round(fe.in_rate * 0.02); }
     if (fe.out_rate) OUT_RATE = fe.out_rate;
+    const note = document.querySelector(".chip-fe .chip-note");
+    if (note && fe.name) note.textContent = feLabel(fe.name);
   }).catch(() => {});
   fetch("/api/health").then((r) => r.json()).then((h) => {
     const fe = h.frontend || {};
-    const label = fe.name === "openai" ? "GPT Realtime" : "Qwen Realtime";
+    const label = feLabel(fe.name);
     if (fe.ok) { setStatus("ready", "ready · press Start"); addSystem(`${label} reachable · ${fe.model} · session handshake ${fe.ms} ms`); }
     else { setStatus("error", "speech frontend offline"); addSystem(`${label} not reachable: ${fe.error || "unknown"}`); }
   }).catch(() => setStatus("error", "server unreachable"));

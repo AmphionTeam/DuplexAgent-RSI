@@ -61,16 +61,20 @@ def _is_decisions_file(rel: str) -> bool:
     return rel.endswith("/decisions.json")
 
 
-def _decision_edit_text(base_genome: Path, rel: str, op: "FileOp", pending: dict[str, str]) -> str:
-    """The file after this op. ``pending`` carries earlier ops of the same patch on the same
-    file, so several edits of one decisions.json compose."""
+def _current_text(base_genome: Path, rel: str, pending: dict[str, str | None]) -> str | None:
+    """The file as earlier ops of the same patch left it (None: absent), so ops on one file compose."""
+    if rel in pending:
+        return pending[rel]
+    base_p = base_genome / rel
+    return base_p.read_text(encoding="utf-8") if base_p.exists() else None
+
+
+def _decision_edit_text(base_genome: Path, rel: str, op: "FileOp", pending: dict[str, str | None]) -> str:
+    """The file after this op."""
     from duplexagent.decisions.edit import apply_decision_edit
 
-    if rel in pending:
-        doc = json.loads(pending[rel])
-    else:
-        base_p = base_genome / rel
-        doc = json.loads(base_p.read_text(encoding="utf-8")) if base_p.exists() else None
+    text = _current_text(base_genome, rel, pending)
+    doc = json.loads(text) if text is not None else None
     return json.dumps(apply_decision_edit(doc, op.decision, op.edit), indent=2, ensure_ascii=False)
 
 
@@ -106,6 +110,11 @@ def _path_allowed(rel: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatch(rel, pat) or rel == pat for pat in patterns)
 
 
+def _rel(path: str) -> str:
+    """The genome-relative form of an op path; validation and application both use it."""
+    return path.replace("\\", "/").lstrip("/")
+
+
 def owning_module(manifest: dict[str, Any], rel: str) -> str | None:
     """Which module declares ``rel`` as a surface (None if no module does)."""
     for name in manifest.get("modules", {}):
@@ -118,7 +127,7 @@ def patch_modules(patch: CandidatePatch, manifest: dict[str, Any]) -> list[str]:
     """Modules touched by the patch, primary first."""
     mods: list[str] = []
     for op in patch.ops:
-        m = owning_module(manifest, op.path.replace("\\", "/").lstrip("/"))
+        m = owning_module(manifest, _rel(op.path))
         if m and m not in mods:
             mods.append(m)
     if patch.module in mods:  # primary first, but only when it is actually touched
@@ -138,9 +147,9 @@ def validate_patch(patch: CandidatePatch, base_genome: Path) -> ValidationResult
         res.ok = False
         res.errors.append("empty patch")
     protected = manifest.get("protected", [])
-    pending: dict[str, str] = {}  # decisions files as edited so far by this patch
+    pending: dict[str, str | None] = {}  # files as edited so far by this patch (None: deleted)
     for op in patch.ops:
-        rel = op.path.replace("\\", "/").lstrip("/")
+        rel = _rel(op.path)
         if ".." in rel.split("/"):
             res.ok = False
             res.errors.append(f"path escape: {rel}")
@@ -158,6 +167,7 @@ def validate_patch(patch: CandidatePatch, base_genome: Path) -> ValidationResult
             res.modules.append(owner)
         res.touched.append(rel)
         if op.op == "delete":
+            pending[rel] = None
             if rel.startswith("code/"):
                 continue  # deleting an override = revert to package default
             if rel.endswith("config.json") or rel.endswith("manifest.json"):
@@ -177,13 +187,27 @@ def validate_patch(patch: CandidatePatch, base_genome: Path) -> ValidationResult
                 res.errors.append(f"{rel}: {exc}")
                 continue
         if op.op == "json_merge":
-            base_p = base_genome / rel
-            base_obj = json.loads(base_p.read_text(encoding="utf-8")) if base_p.exists() else {}
+            if not rel.endswith(".json"):
+                res.ok = False
+                res.errors.append(f"{rel}: json_merge applies only to .json files (use write)")
+                continue
+            try:
+                text = _current_text(base_genome, rel, pending)
+                base_obj = json.loads(text) if text is not None else {}
+            except Exception as exc:  # noqa: BLE001
+                res.ok = False
+                res.errors.append(f"{rel}: json_merge base is not valid JSON ({exc})")
+                continue
+            if not isinstance(base_obj, dict):
+                res.ok = False
+                res.errors.append(f"{rel}: json_merge needs a JSON object, the file holds {type(base_obj).__name__}")
+                continue
             merged = {**base_obj, **{k: v for k, v in op.merge.items() if v is not None}}
             for k, v in op.merge.items():
                 if v is None:
                     merged.pop(k, None)
             content = json.dumps(merged, indent=2, ensure_ascii=False)
+        pending[rel] = content
         if len(content.encode("utf-8")) > MAX_FILE_BYTES:
             res.ok = False
             res.errors.append(f"{rel}: exceeds {MAX_FILE_BYTES} bytes")
@@ -205,7 +229,6 @@ def validate_patch(patch: CandidatePatch, base_genome: Path) -> ValidationResult
             if _is_decisions_file(rel):
                 from duplexagent.decisions import validate_decisions_file
 
-                pending[rel] = content
                 for problem in validate_decisions_file(owner, content):
                     res.ok = False
                     res.errors.append(f"{rel}: {problem}")
@@ -299,7 +322,7 @@ def apply_patch(patch: CandidatePatch, base_genome: Path, out_dir: Path) -> Path
         shutil.rmtree(out_dir)
     shutil.copytree(base_genome, out_dir, ignore=shutil.ignore_patterns("__pycache__"))
     for op in patch.ops:
-        p = out_dir / op.path
+        p = out_dir / _rel(op.path)
         if op.op == "delete":
             if p.exists():
                 p.unlink()

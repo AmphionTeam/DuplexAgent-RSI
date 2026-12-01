@@ -19,7 +19,7 @@ class PolicyOverride(Policy):
         for r in rows:
             path = str(r.get("path", "direct")).lower()
             user = r["user"]
-            # optional: what is going on ("窗口 1（贪吃蛇）在做"), and a line to say
+            # Optional context (e.g. "window 1 (snake game) is running") and spoken reply.
             ctx = f'({r["context"]}) ' if r.get("context") else ""
             say = f', then say: "{r["say"]}"' if r.get("say") else ""
             if path == "delegate":

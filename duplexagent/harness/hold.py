@@ -213,10 +213,10 @@ _STATE = {
     "superseded": "stopped",
 }
 BOARD_NOTE = (
-    "board lists every task and window: the one this reply is about first, marked asked, then the rest newest first. "
-    "Name a window as its window number plus topic (窗口 2（2048小游戏）/ window 2 (the 2048 game)), never by number alone, "
+    "board lists every task and window: the queried item first (marked asked), then the rest newest first. "
+    "Refer to a window by both its number and topic (e.g. window 2 (the 2048 game)), never by number alone, "
     "and never mix up two windows. When the user asks about several or all tasks, cover each in one short clause. "
-    "Speak only what the user asked about; repeat a result marked already told only if they ask for it. "
+    "Speak only what the user asked about; repeat a result marked already told only if asked again. "
     "Talk like a colleague giving a quick update: one or two natural sentences, no field names, no list."
 )
 ALSO_NOTE = (

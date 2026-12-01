@@ -5,7 +5,7 @@
 //                Float32Array every 128 samples and stuttered the render thread).
 // pcm-player   : pull-based 24 kHz ring. DashScope streams faster than realtime
 //                in bursts; scheduling one BufferSource per delta left gaps of
-//                20-50 ms on every underrun (the "卡卡的" playback). A ring
+//                20-50 ms on every underrun (stuttering playback). A ring
 //                plays continuously and just goes silent if the socket is late.
 
 class MicCapture extends AudioWorkletProcessor {

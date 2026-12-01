@@ -122,6 +122,66 @@ def test_protected_and_undeclared_paths_are_refused():
     assert not val.ok and "not a declared surface" in val.errors[0]
 
 
+def test_an_absolute_op_path_is_applied_inside_the_candidate_genome(tmp_path):
+    p = patch_of(FileOp(op="json_merge", path="/intake/config.json", merge={"rsi_probe": 1}))
+    assert validate_patch(p, DEFAULT_GENOME).ok
+    out = apply_patch(p, DEFAULT_GENOME, tmp_path / "g")
+    assert json.loads((out / "intake" / "config.json").read_text())["rsi_probe"] == 1
+
+
+def test_json_merge_is_refused_where_it_cannot_apply_and_composes_where_it_can():
+    md = next(p for p in ("worker/instructions.md", "policy/instructions.md") if (DEFAULT_GENOME / p).exists())
+    val = validate_patch(patch_of(FileOp(op="json_merge", path=md, merge={"x": 1}), module=md.split("/")[0]), DEFAULT_GENOME)
+    assert not val.ok and "only to .json" in val.errors[0]
+    val = validate_patch(patch_of(FileOp(op="write", path="intake/config.json", content="[1, 2]"), FileOp(op="json_merge", path="intake/config.json", merge={"x": 1})), DEFAULT_GENOME)
+    assert not val.ok and any("JSON object" in e for e in val.errors)
+    # the second merge sees the first: deleting the key the first one added leaves valid JSON
+    val = validate_patch(patch_of(FileOp(op="json_merge", path="intake/config.json", merge={"rsi_probe": 1}), FileOp(op="json_merge", path="intake/config.json", merge={"rsi_probe": None})), DEFAULT_GENOME)
+    assert val.ok, val.errors
+
+
+def test_directed_generation_honours_its_budget():
+    from duplexagent.sim.generate.directed import generate_directed
+    from duplexagent.sim.scorer import Outcome
+
+    pool = generate_seed_pool(seed=1, per_cell=1)
+    delegate = [s for s in pool if s.expected.path == "DELEGATE"][:12]
+    outs = [Outcome(scenario_id=s.scenario_id, family=s.family, dynamics=s.dynamics, expected_path="DELEGATE", observed_path="DELEGATE", terminal_cause="delivery_late", module="deliver") for s in delegate]
+    assert generate_directed(outs, pool, round_no=1, budget=0).scenarios == []
+    assert 0 < len(generate_directed(outs, pool, round_no=1, budget=3).scenarios) <= 3
+
+
+def test_mandarin_perturbations_stay_mandarin_and_keep_the_random_stream():
+    import random
+
+    from duplexagent.sim.generate.seed import _perturb
+
+    for kind in ("paraphrase", "distractor", "self_repair"):
+        r_en, r_zh = random.Random(7), random.Random(7)
+        _perturb("Could you tell me what is 47 times 23 plus 118 please?", kind, r_en)
+        out = _perturb("帮我算一下 47 乘以 23 再加 118 等于多少？", kind, r_zh)
+        assert not any("a" <= c.lower() <= "z" for c in out), out
+        assert r_en.random() == r_zh.random()
+
+
+def test_heuristic_editor_reads_mandarin_turns():
+    from duplexagent.rsi.harness_editor import _norm_words
+
+    assert _norm_words("算了，不用了。") == "算了 不用了"
+    assert _norm_words("Cancel that, please.") == "cancel that please"
+
+
+def test_a_sim_round_reads_assist_channels_without_importing_live(monkeypatch):
+    import sys
+
+    from duplexagent.core.capabilities import SIM
+    from duplexagent.rsi.locks import live_frontend_channels
+
+    set_level(Level("sim", "lexical"))
+    monkeypatch.setitem(sys.modules, "duplexagent.live.instances", None)  # any import of it would raise
+    assert live_frontend_channels() == SIM.assist_channels
+
+
 # --------------------------------------------------------------------------- #
 # evidence and the loop
 # --------------------------------------------------------------------------- #
@@ -170,6 +230,25 @@ async def test_offline_round_repairs_a_decision_surface(tmp_path):
     assert (new / "intake" / "config.json").read_text() == (ar.genome_dir("g0") / "intake" / "config.json").read_text()
     # the sealed protect pool stays out of what an editor may read
     assert not ar.is_visible(ar.pool_path("protect"))
+
+
+async def test_editor_chosen_candidate_ids_cannot_escape_or_collide(tmp_path):
+    set_level(Level("sim", "lexical"))
+    ar = init_archive(tmp_path / "archive", per_cell=1, seed=1, genome_src=weak_genome(tmp_path / "weak"))
+    ar.save_pool("dev", [s for s in ar.load_pool("dev") if s.dynamics[0] in ("cancel", "replace", "status")][:20])
+    op = FileOp(op="json_merge", path="deliver/config.json", merge={"quiet_ms": 250})
+
+    class Editor:
+        name = "test"
+
+        async def propose(self, ctx):
+            return [CandidatePatch(candidate_id="../../escaped", module="deliver", ops=[op]), CandidatePatch(candidate_id="r001-x1", module="deliver", ops=[op.model_copy(update={"merge": {"quiet_ms": 200}})])]
+
+    cfg = RoundConfig(level="sim", decider="lexical", curator="default", profiles=["perfect"], seeds=[0], n_candidates=2, directed_budget=0, max_refine_attempts=0)
+    await run_round(ar, Editor(), cfg)
+    assert not (tmp_path / "escaped").exists() and not (ar.root / "rounds" / "escaped").exists()
+    ids = sorted(p.name for p in (ar.round_dir(1) / "candidates").iterdir())
+    assert len(ids) == 2 and all(i.startswith("r001-x") for i in ids), ids
 
 
 async def test_round_with_decider_off_uses_only_declared_fallbacks(tmp_path):

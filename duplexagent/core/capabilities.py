@@ -37,8 +37,8 @@ class FrontendCapabilities(BaseModel):
     # Where the *terminal result* of a task travels. "auto": the deliver module's rule (the call's
     # own slot when the frontend takes function outputs, else context injection). "inject_context":
     # the slot is single-use and the receipt already consumed it, so the result rides the context
-    # channel (DashScope Qwen realtime: qwen-audio-agent's production path is a user-role
-    # input_text item + response.create with tools disabled). Progress updates follow the same route.
+    # channel (DashScope Qwen Realtime injects a user-role input_text item + response.create with
+    # tools disabled). Progress updates follow the same route.
     result_channel: str = "auto"
     response_request: bool = True  # accepts response.create with instructions
     # Observability
@@ -87,11 +87,10 @@ OPENAI_REALTIME = FrontendCapabilities(
     languages=("en", "zh", "*"),
 )
 
-# DashScope Qwen realtime (qwen-audio-3.0-realtime-*, qwen3.5-omni-*-realtime). Protocol details
-# follow the qwen-audio-agent project (server/src/voice/providers/dashscope.mjs): 16 kHz pcm in,
-# 24 kHz pcm out, smart_turn VAD, streamed function calls, user-role text injection mid-session.
-# The call slot carries the receipt ("on it"); the result is injected as text and narrated with
-# tools disabled, so Assist forms A (partial_call) and B (promise) both have a channel here.
+# DashScope Qwen Realtime (qwen-audio-3.0-realtime-*, qwen3.5-omni-*-realtime): 16 kHz PCM in,
+# 24 kHz PCM out, smart_turn / semantic_vad, streamed function calls, and user-role text injection
+# mid-session. The call slot carries the receipt ("on it"); the result is injected as text and
+# narrated with tools disabled, so Assist forms A (partial_call) and B (promise) both work here.
 QWEN_REALTIME = OPENAI_REALTIME.model_copy(update={"name": "qwen-realtime", "languages": ("en", "zh"), "result_channel": "inject_context", "tick_ms": 200})
 
 # StepFun Realtime: the OpenAI beta dialect without per-response instructions. Results ride a

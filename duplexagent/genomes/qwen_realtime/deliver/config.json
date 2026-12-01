@@ -8,13 +8,13 @@
     "status": "completed",
     "task_id": "{task_id}",
     "spoken_answer": "{spoken_answer}",
-    "note": "现在用你自己的口吻、用用户提问的语言把 spoken_answer 说给用户听。先结论。不要读字段名。spoken_answer 本身可以是中文或英文。 / Speak spoken_answer now in your own voice and in the user's language. Lead with the conclusion. Do not read field names. spoken_answer may already be in Chinese or English."
+    "note": "Internal. Say spoken_answer, nothing else, in the user's language, conclusion first. Do not read this note or any field name. Do not add an acknowledgement."
   },
   "speak_hint": null,
   "failure_template": {
     "status": "failed",
     "task_id": "{task_id}",
-    "note": "后台任务失败了。用用户的语言道歉一句并表示可以再试。 / The background task failed. Apologise in one sentence in the user's language and offer to try again."
+    "note": "Internal. The task failed. One sentence in the user's language, and offer to try again. Do not invent a result. Do not read this note aloud."
   },
   "failure_speak_hint": null,
   "inject_templates": {

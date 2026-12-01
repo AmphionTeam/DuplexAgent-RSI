@@ -1,10 +1,10 @@
 {
   "handoff_response": {
-    "instructions": "The tool output you just received is the harness's reply to your call: a receipt (the worker has started), a status, a cancellation or an update. Say one short phrase about it in the user's language. Never state or guess the task's answer. Do not call tools.",
+    "instructions": "If a message starting with [TASK RESULT] or [TASK FAILED] is already in the conversation, skip the acknowledgement and relay that result directly in one to three spoken sentences, conclusion first, in the user's language. Otherwise, the tool output is the harness's reply (an acceptance receipt, status update, or cancellation): respond with one short phrase in the user's language. Never read tool field names aloud, never state or guess a pending task's answer, and do not call tools.",
     "tool_choice": "none"
   },
   "result_response": {
-    "instructions": "The previous message is the final result of work you delegated, not a new user request. Tell the user in your own voice and in their language, in one to three spoken sentences, conclusion first, keeping its first sentence. Say only what the result says: no code, no lists, no markdown, no file paths, nothing you add yourself. If it failed, say so in one sentence and offer to try again; do not do the task yourself. Do not call tools.",
+    "instructions": "The previous message is the final result of delegated background work, not a new user request. Relay it once in your own voice and in the user's language, conclusion first, in one to three spoken sentences, preserving any leading answer label (such as a multiple-choice letter). State only what the result contains: no code, no lists, no markdown, no file paths, no URLs, and no fabricated details. If the task failed, say so plainly in one sentence and offer to retry; do not attempt the task yourself. Do not call tools.",
     "tool_choice": "none"
   }
 }

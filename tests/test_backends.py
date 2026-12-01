@@ -71,7 +71,7 @@ async def test_llm_backend_reports_missing_key_and_model(monkeypatch):
     for k in ("DUPLEXAGENT_BACKEND_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY", "DUPLEXAGENT_BACKEND_BASE_URL", "DUPLEXAGENT_BACKEND_PROVIDER", "DUPLEXAGENT_BACKEND_MODEL"):
         monkeypatch.delenv(k, raising=False)
     out = await OpenAICompatBackend().run(WorkerRequest(messages=[{"role": "user", "content": "hi"}]))
-    assert out["error"] == "no_backend_api_key"
+    assert out["error"] == "no_backend_api_key: set DUPLEXAGENT_BACKEND_API_KEY or OPENROUTER_API_KEY"
     out = await OpenAICompatBackend(provider="ollama").run(WorkerRequest(messages=[{"role": "user", "content": "hi"}]))
     assert out["error"].startswith("no_backend_model")
     assert "api_key" not in json.dumps(OpenAICompatBackend(api_key="secret-value").describe())
@@ -322,3 +322,49 @@ async def test_weather_geocodes_in_the_names_script_and_falls_back_to_wttr(monke
     out = json.loads(await skills.get_weather({"city": "上海"}))
     assert out["city"] == "上海" and out["via"] == "wttr.in" and out["daily"][0]["rain_chance_pct"] == 80
     assert seen[0][1]["language"] == "zh"
+
+
+async def test_search_sends_only_an_openrouter_key_to_openrouter(monkeypatch):
+    import httpx
+
+    from duplexagent.backends import skills
+
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("authorization", ""))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(skills.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    for k in ("OPENROUTER_API_KEY", "DUPLEXAGENT_BACKEND_BASE_URL"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("DUPLEXAGENT_BACKEND_API_KEY", "sk-other-vendor")
+    monkeypatch.setenv("DUPLEXAGENT_BACKEND_PROVIDER", "deepseek")
+    out = json.loads(await skills._search_openrouter("weather"))
+    assert out["error"].startswith("search_unavailable:no_api_key") and seen == []
+    monkeypatch.setenv("DUPLEXAGENT_BACKEND_PROVIDER", "openrouter")
+    out = json.loads(await skills._search_openrouter("weather"))
+    assert out["answer"] == "ok" and seen == ["Bearer sk-other-vendor"]
+
+
+def test_prompt_text_that_looks_like_a_placeholder_is_passed_verbatim(tmp_path):
+    prompt = "Task: print {model} and {workspace} as literal text"
+    argv = fake_agent(model="m1").build_argv(AgentTask(task_id="t", version=1, prompt=prompt, workspace=tmp_path), resume=False)
+    assert argv[argv.index("-p") + 1] == prompt and argv[argv.index("--model") + 1] == "m1"
+
+
+async def test_agent_process_does_not_inherit_the_dsh_bridge_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("DUPLEX_DSH_TOKEN", "bridge-secret")
+    code = "import json, os; print(json.dumps({'type': 'result', 'result': os.environ.get('DUPLEX_DSH_TOKEN', 'absent')}))"
+    agent = CliAgent(CliProfile(name="envcheck", bins=(sys.executable,), argv=("-c", code)), binary=sys.executable)
+    result = await agent.run(AgentTask(task_id="t", version=1, prompt="", workspace=tmp_path))
+    assert result.ok and result.text == "absent"
+
+
+async def test_relative_workspace_reaches_the_agent_as_one_absolute_path(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    code = "import json, os, sys; print(json.dumps({'type': 'result', 'result': str(os.path.isdir(sys.argv[1]) and os.path.samefile(sys.argv[1], os.getcwd()))}))"
+    agent = CliAgent(CliProfile(name="wscheck", bins=(sys.executable,), argv=("-c", code, "{workspace}")), binary=sys.executable)
+    result = await agent.run(AgentTask(task_id="t", version=1, prompt="", workspace=Path("runs/ws/t1")))
+    assert result.ok and result.text == "True"

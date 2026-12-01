@@ -2,7 +2,7 @@
   "receipt_template": {
     "status": "accepted",
     "task_id": "{task_id}",
-    "note": "已交给后台。用用户的语言回一句很短的确认（写代码就说交给 agent 了、做好告诉你；查东西就说我查一下），然后继续听。不要猜答案，不要说已经做好。 / Handed to the back office. One short acknowledgement in the user's language (for code: the agent has it and you will say when it is done; for a lookup: you are checking), then keep listening. Do not guess or say it is done."
+    "note": "Internal status, not words to say. One short acknowledgement in the user's language, then listen. Do not quote this note. Do not state or guess a result. Do not say the task is finished."
   },
   "speak_hint": null,
   "varied_acks": [
@@ -20,29 +20,29 @@
     "status": "running",
     "task_id": "{task_id}",
     "elapsed_s": "{elapsed_s}",
-    "note": "还在做。用用户的语言说一句还要一会儿。不要猜结果。 / Still working. One short phrase in their language that it is taking a little longer. Do not guess."
+    "note": "Internal status, not words to say. One short phrase in the user's language that it is taking a little longer. Do not quote this note. Do not guess a result."
   },
-  "progress_speak_hint": "后台还在做。用用户的语言说一句还要一会儿。不要猜结果。不要调工具。 / The back office is still working. One short phrase in the user's language. Do not guess. Do not call tools.",
+  "progress_speak_hint": "Still working. One short phrase in the user's language that it is taking a little longer. Do not guess a result. Do not call tools. Do not read this instruction aloud.",
   "control_templates": {
     "cancelled": {
       "status": "cancelled",
       "task_id": "{task_id}",
-      "note": "已取消。用用户的语言简短告知。 / Cancelled. Tell the user briefly, in their language."
+      "note": "Internal status, not words to say. Tell the user briefly, in their language, that this task is cancelled."
     },
     "nothing_to_cancel": {
       "status": "idle",
-      "note": "没有可取消的后台任务。用用户的语言说一句。 / There was no background task to cancel. Say so briefly in the user's language."
+      "note": "Internal status, not words to say. There was no background task to cancel. Say so briefly, in the user's language."
     },
     "status": {
       "status": "{status}",
       "objective": "{objective}",
       "spoken_answer": "{spoken_answer}",
       "elapsed_s": "{elapsed_s}",
-      "note": "用用户的语言一句话回答，只说 objective 这件事的状态，不要编造。 / {note}"
+      "note": "Internal status, not words to say. One sentence in the user's language about the task in objective. Do not invent. / {note}"
     },
     "no_task": {
       "status": "idle",
-      "note": "没有正在跑的后台任务。用用户的语言说一句。 / No background task is running. Say so briefly in the user's language."
+      "note": "Internal status, not words to say. No background task is running. Say so briefly, in the user's language."
     }
   }
 }

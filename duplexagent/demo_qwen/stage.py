@@ -1,6 +1,6 @@
 """Face, clip, and reaction for the floating companion.
 
-The talking model stays on the audio path. Jev picks from a closed list, and
+The talking model stays on the audio path. JEV picks from a closed list, and
 only when a pacer allows it. The session drops an answer that lost a barge-in
 or belongs to an older line. Mouth shape, idle fidgets, and the interrupt
 flinch are not asked here.
@@ -275,9 +275,9 @@ def explain(
     used_clips: set[str] | None = None,
     failure: str = "",
 ) -> dict[str, Any]:
-    """What jev answered, and which fields cleared the same gates as ``cue_from``.
+    """What JEV answered, and which fields cleared the same gates as ``cue_from``.
 
-    A field jev named but the gate rejected is still listed, with the reason.
+    A field JEV named but the gate rejected is still listed, with the reason.
     """
     if not isinstance(raw, dict):
         return {"answers": [_ans("*", "", 0.0, False, failure or "no_answer")], "kept": {}}

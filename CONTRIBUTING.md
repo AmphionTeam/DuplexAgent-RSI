@@ -18,7 +18,7 @@ ruff check duplexagent tests scripts
 - **A new model provider or agent CLI**: a row in `duplexagent/backends/providers.py`, or a `CliProfile` in `duplexagent/backends/agents/cli.py`. State in the profile's `source` what you ran and what you took from documentation ([docs/backends.md](docs/backends.md)).
 - **The engine** (`duplexagent/core/`): only for something no genome could express. Add a session test (`tests/test_session.py`) that fails without the change.
 
-A behaviour change should come with the trace rows that show it. `duplexagent sim --out DIR` writes traces; `duplexagent trace FILE --task ID` reads one.
+A behavior change should come with the trace rows that show it. `duplexagent sim --out DIR` writes traces; `duplexagent trace FILE --task ID` reads one.
 
 ## Rules that do not bend
 

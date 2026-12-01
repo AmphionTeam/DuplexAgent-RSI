@@ -1,13 +1,14 @@
 """One browser tab = one ``QwenDemoBridge`` holding the current ``QwenDemoSession``.
 
-    browser mic (PCM16 16 kHz) -> QwenDemoFrontend -> HarnessSession (demo-qwen-v2)
-                                        |                 |
-    browser speaker (PCM16 24 kHz) <----+       DeepSeek worker + demo tools
+    browser mic (PCM16, provider input rate) -> QwenDemoFrontend -> HarnessSession (genome)
+                                                     |                 |
+    browser speaker (PCM16, provider output rate) <--+     text-model worker + demo tools
 
-The browser never sees the DashScope protocol. It exchanges:
-  binary frames   PCM16 mono: 16 kHz in (80 ms frames), 24 kHz out (model deltas)
+The browser never sees the speech API's protocol. It exchanges:
+  binary frames   PCM16 mono: the provider's input rate in (20 ms frames; 16 kHz on Qwen),
+                  its output rate out (24 kHz, paced model deltas)
   JSON frames     ``{"type": ..., "t_ms": ..., ...}``: every harness trace row (minus audio),
-                  tool / app events from the tool executor, and demo session events
+                  tool events from the tool executor, and demo session events
                   (``session.ready`` / ``session.renewing`` / ``session.renewed`` /
                   ``session.error`` / ``audio.clear`` / ``stage`` / ``pong`` / ``session.status``)
 
@@ -15,15 +16,15 @@ Design points, and why:
 
 * No result-slot timeout and no context cap: a result rides a context injection at any
   time (``QWEN_REALTIME.result_channel``). The frontend is the only mouth. A late
-  result is still delivered, and nothing else speaks it. Sessions rotate only when
-  DashScope closes them, not on a fixed clock.
-* The demo-level promise guard is gone: the genome's **Assist** module (forms A/B) does it
-  inside the harness and its decisions are traced like everyone else's.
+  result is still delivered, and nothing else speaks it.
+* Promises made without a call are the genome's **Assist** module (forms A/B), inside the
+  harness, traced like every other decision.
 * A result the frontend does not voice is handled by the genome's **Conductor**
   (``delivery_watch_ms`` + one nudge), not by session code.
 * What *is* session code: barge-in (flush the browser's queue, cancel the response), and
   **renewal** - DashScope closes a session after a long silence or on a transport error;
-  the bridge opens a new one behind the same browser connection, carries the harness
+  the bridge opens a new one behind the same browser connection (pre-emptively after
+  ``idle_renew_s`` of quiet, otherwise when the old one fails), carries the harness
   Memory over (the worker keeps its context) and re-injects a recovery text so the
   frontend knows what was said before it forgot.
 """
@@ -229,7 +230,7 @@ class QwenDemoSession:
             raise
         except Exception as exc:  # the adapter swallows socket errors; anything else is a harness bug
             log.exception("event loop failed")
-            reason = f"{type(exc).__name__}: {str(exc)[:160]}"
+            reason = self.cfg.redact(f"{type(exc).__name__}: {str(exc)[:160]}")
         self._report_closed(reason)
 
     async def _run_perform(self, ev: Any) -> None:
@@ -320,8 +321,7 @@ class QwenDemoSession:
 
     async def text_in(self, text: str) -> None:
         """Typed turn. Typing while the agent speaks is a barge-in: cancel the open response and
-        flush playback, so the answer is not queued behind a greeting or a narration (measured:
-        without this a turn typed during the greeting waited ~4 s for it to finish)."""
+        flush playback, so the answer is not queued behind a greeting or a narration."""
         interrupted = False
         if self.frontend._response_active or self.frontend._agent_speaking:
             interrupted = await self.frontend.cancel_response()
@@ -490,8 +490,8 @@ class QwenDemoSession:
         if typ == "error":
             err = ev.get("error") or {}
             if isinstance(err, dict) and err.get("code") == "response_idle_timeout":
-                # the session is already dead server-side; the socket close follows ~10 s later
-                # (measured). Renew now instead of leaving a dead window the user speaks into.
+                # the session is already dead server-side; the socket close follows some seconds
+                # later. Renew now instead of leaving a dead window the user speaks into.
                 self._report_closed("idle_timeout")
         elif typ in {
             "conversation.item.input_audio_transcription.delta",
@@ -586,6 +586,8 @@ class QwenDemoSession:
     async def close(self) -> None:
         self._closing = True
         pending = list(self._tasks) + list(self._stage_tasks)
+        if self._barge_task is not None:
+            pending.append(self._barge_task)
         for t in pending:
             t.cancel()
         await asyncio.gather(*pending, return_exceptions=True)
@@ -660,15 +662,29 @@ class QwenDemoBridge:
 
     async def _open(self, *, greet: bool, memory: Any | None) -> QwenDemoSession:
         self.generation += 1
-        s = QwenDemoSession(self.cfg, self.harness, send=self.send, send_audio=self.send_audio, greet=greet, on_closed=self._on_frontend_closed, memory=memory, generation=self.generation)
+        s = QwenDemoSession(self.cfg, self.harness, send=self.send, send_audio=self.send_audio, greet=greet, memory=memory, generation=self.generation)
+
+        async def on_closed(reason: str) -> None:
+            await self._on_frontend_closed(reason, s)
+
+        s.on_closed = on_closed
         s.companion = self.companion
-        await s.start()
+        try:
+            await s.start()
+        except BaseException:
+            try:
+                await s.close()
+            except Exception:
+                log.warning("closing a session that failed to start", exc_info=True)
+            raise
         self.history.append(s.id)
         return s
 
-    async def _on_frontend_closed(self, reason: str) -> None:
+    async def _on_frontend_closed(self, reason: str, sess: QwenDemoSession) -> None:
+        # ``failed`` names the session: an idle_timeout arrives while its socket is still open,
+        # and a close of a session that was already replaced must not renew the new one.
         if not self._closing:
-            await self.renew(reason)
+            await self.renew(reason, failed=sess)
 
     async def renew(self, reason: str, *, force: bool = False, failed: QwenDemoSession | None = None) -> None:
         async with self._lock:
@@ -682,18 +698,22 @@ class QwenDemoBridge:
             now = time.monotonic()
             self._renew_times = [t for t in self._renew_times if now - t < 60.0]
             if len(self._renew_times) >= self.cfg.renew_max_attempts:
-                await self.send({"type": "session.error", "error": f"the speech frontend keeps closing ({reason}); giving up for now", "hint": "check the DashScope key / quota and press Start again", "fatal": True})
+                await self.send({"type": "session.error", "error": f"the speech frontend keeps closing ({self.cfg.redact(reason)[:200]}); giving up for now", "hint": f"check the {self.cfg.provider().label} key and quota, then press Start again", "fatal": True})
                 return
             if self._renew_times and now - self._renew_times[-1] < self.cfg.renew_min_interval_s:
                 await asyncio.sleep(self.cfg.renew_min_interval_s)
             self._renew_times.append(time.monotonic())
-            await self.send({"type": "session.renewing", "previous": old.id, "reason": reason, "t_ms": old.clock.now_ms()})
+            await self.send({"type": "session.renewing", "previous": old.id, "reason": self.cfg.redact(reason), "t_ms": old.clock.now_ms()})
             recovery = _recovery_text(old)
             try:
                 new = await self._open(greet=False, memory=old.session.memory)
             except Exception as exc:
-                log.exception("renewal failed")
-                await self.send({"type": "session.error", "error": f"renew failed: {type(exc).__name__}: {str(exc)[:160]}", "hint": "Is the DashScope endpoint reachable and the key valid?"})
+                log.error("renewal failed: %s", self.cfg.redact(f"{type(exc).__name__}: {exc}"))
+                hint = f"no speech key: {self.cfg.speech_key_hint()}" if not self.cfg.speech_key() else f"is {self.cfg.redact(self.cfg.speech_url())} reachable and the {self.cfg.provider().label} key valid?"
+                await self.send({"type": "session.error", "error": f"renew failed: {type(exc).__name__}: {self.cfg.redact(str(exc))[:160]}", "hint": hint})
+                return
+            if self._closing:  # the browser left while the new session was opening
+                await new.close()
                 return
             self.sess = new
             await old.close()
@@ -723,7 +743,7 @@ class QwenDemoBridge:
             except Exception as exc:
                 log.warning("text_in failed (%s); renewing", type(exc).__name__)
                 await self.renew("text_send_failed", failed=s)
-                if self.sess is not None:
+                if self.sess is not None and self.sess is not s:
                     await self.sess.text_in(text)
 
     async def interrupt(self) -> None:
@@ -759,7 +779,7 @@ def _recovery_text(old: QwenDemoSession) -> str:
     if turns:
         parts.append("Most recent exchange: " + " ".join(f"{t['role']}: \"{str(t['text'])[:160]}\"" for t in turns))
         user_turns = [t for t in turns if t.get("role") == "user"]
-        if user_turns:  # the new session has no audio to infer the language from (measured: it fell back to Chinese)
+        if user_turns:  # the new session has no audio to infer the language from and may fall back to Chinese
             zh = bool(_CJK.search(str(user_turns[-1].get("text", ""))))
             parts.append("用户一直在说中文，请继续用中文回复。 / The user has been speaking Chinese; keep replying in Chinese." if zh else "用户一直在说英文，请继续用英文回复。 / The user has been speaking English; keep replying in English.")
     active = old.session.ledger.active_tasks()

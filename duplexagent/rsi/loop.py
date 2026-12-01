@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,8 @@ from duplexagent.sim.generate.directed import generate_directed, probe_actionabi
 from duplexagent.sim.generate.seed import generate_seed_pool
 from duplexagent.sim.scenario import Scenario
 
+_SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+
 
 @dataclass
 class RoundConfig:
@@ -41,7 +44,10 @@ class RoundConfig:
     seeds: list[int] = field(default_factory=lambda: [0, 1])
     n_candidates: int = 3
     max_refine_attempts: int = 2  # rollback-and-refine loops after gate-A failures
-    directed_budget: int = 30  # per-round quota of *new* scenarios (archived under the round, never appended to dev)
+    # per-round quota of *new* scenarios around the round's failures (0: none). Curated rounds
+    # (pool_size) draw them into the round pool and archive them under the round; uncurated
+    # rounds append them to pools/dev.jsonl, so the next round's objective is on a larger pool.
+    directed_budget: int = 30
     gate: GateConfig = field(default_factory=GateConfig)
     protect_profiles: list[str] | None = None  # default: same as profiles
     protect_seeds: list[int] | None = None  # default: seeds + 100 (never the dev seeds)
@@ -224,6 +230,7 @@ async def run_round(ar: RepairArchive, proposer: HarnessEditor, cfg: RoundConfig
     winner: tuple[Any, Path, Observation] | None = None
     feedback: list[dict[str, Any]] = []
     seen_ops: set[str] = set()
+    used_ids: set[str] = set()
     for attempt in range(cfg.max_refine_attempts + 1):
         pctx = EditorContext(round_no=n, archive=ar, genome_dir=gdir, observation=obs, diagnosis=diag, n_candidates=cfg.n_candidates, feedback=feedback or None)
         cands = await proposer.propose(pctx)
@@ -236,6 +243,13 @@ async def run_round(ar: RepairArchive, proposer: HarnessEditor, cfg: RoundConfig
             seen_ops.add(key)
             if attempt > 0 and not patch.candidate_id.endswith(f"a{attempt}"):
                 patch.candidate_id = f"{patch.candidate_id}-a{attempt}"
+            # the id names the candidate's directory: an editor-chosen id must not escape
+            # rounds/rNNN/candidates/ or overwrite another candidate of the round
+            k = len(used_ids)
+            while not _SAFE_ID.match(patch.candidate_id) or patch.candidate_id in used_ids:
+                k += 1
+                patch.candidate_id = f"r{n:03d}-x{k}"
+            used_ids.add(patch.candidate_id)
             fresh.append(patch)
         # a candidate that is the union of two others (identical bytes on every shared file)
         # is not a distinct hypothesis: it costs a full run and compounds both regressions.

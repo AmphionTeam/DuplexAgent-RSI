@@ -13,12 +13,12 @@ Intake records the voice model's native environment-function calls on
   model-executes regime with the strict instructions.
 * No native call: the voice model saw the same environment functions and selected none, so the
   request is routed to knowledge. Environment functions are withheld from the backend entirely
-  (``environment_tools=False``); the backend answers from knowledge or its own skills. This is what
-  keeps BFCL-irrelevance clean: a strong text model offered a plausible-looking function will
-  otherwise call it with invented arguments.
+  (``environment_tools=False``); the backend answers from knowledge or its own skills. This
+  prevents false tool calls on irrelevant-function queries, where a text model offered a
+  plausible-looking function might otherwise call it with invented arguments.
 
-Multiple-choice answers are shaped for the ear and the official extractor ("The answer is B, ...")
-here, so the frontend only has to repeat them.
+Multiple-choice answers are formatted consistently for the ear and downstream extractors
+("The answer is B, ...") so the speech frontend only has to repeat them.
 """
 
 from __future__ import annotations

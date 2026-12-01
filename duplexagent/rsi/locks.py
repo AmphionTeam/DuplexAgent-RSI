@@ -116,6 +116,14 @@ def exhausted_targets(ledger: list[dict[str, Any]], *, n: int = EXHAUSTED_AFTER)
 
 
 def live_frontend_channels() -> tuple[str, ...]:
+    """Assist channels of the frontend the current level observes: the scripted SimFrontend at
+    ``sim`` (``duplexagent.live`` is imported only at the live level), the configured provider at ``live``."""
+    from duplexagent.rsi.levels import current_level
+
+    if current_level().name == "sim":
+        from duplexagent.core.capabilities import SIM
+
+        return SIM.assist_channels
     from duplexagent.live.instances import live_capabilities
 
     return live_capabilities().assist_channels

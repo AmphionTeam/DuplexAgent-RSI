@@ -1,7 +1,8 @@
 """One RSI round on the live frontend and the real worker.
 
 A thin wrapper around ``duplexagent rsi round --level live``. User speech is rendered with
-OpenRouter ``x-ai/grok-voice-tts-1.0`` and played into the speech API selected by
+ElevenLabs when ``ELEVENLABS_API_KEY`` is set, else OpenRouter ``x-ai/grok-voice-tts-1.0``
+(``DUPLEXAGENT_TTS`` picks one), and played into the speech API selected by
 ``DUPLEXAGENT_FRONTEND`` (qwen, openai, stepfun, gemini); the worker calls the configured
 text model. A new archive starts from the basic genome (``DUPLEXAGENT_RSI_GENOME`` = a
 genome directory or ``qwen`` to start elsewhere). A candidate is installed only when
@@ -36,7 +37,7 @@ def run() -> int:
     if not prov.api_key():
         raise SystemExit(f"{prov.label} needs {' or '.join(prov.key_env)} or secrets/{prov.key_file}")
     if not cfg.api_key():
-        raise SystemExit("worker needs OPENROUTER_API_KEY or secrets/openrouter.key")
+        raise SystemExit(f"worker needs DUPLEXAGENT_BACKEND_API_KEY or OPENROUTER_API_KEY or {cfg.key_file}")
     archive = ROOT / "runs" / "rsi" / "archive"
     pool = os.environ.get("DUPLEXAGENT_RSI_POOL", "1")
     if not (archive / "genomes").is_dir():

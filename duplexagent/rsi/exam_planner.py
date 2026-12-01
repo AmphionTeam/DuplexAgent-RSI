@@ -269,12 +269,30 @@ def new_items_for_plan(plan: ExamPlan, outcomes: list[Outcome], dev: list[Scenar
 # --------------------------------------------------------------------------- #
 
 CURATOR_SYSTEM = """You are the Exam Planner for Duplex-Harness-RSI.
-Each exam draws a fixed-size pool from the development set. The Harness Editor then revises the collaboration harness against the actionable failures, and the development and protection gates accept or reject the edit.
-Choose what the exam covers: weights over request types, interaction patterns, and linguistic variation, and how the small quota of fresh variants is spent. In the JSON those axes are named family, dynamic, and perturbation. Use those key names. Content groups (conversational, information, reasoning, action) and pattern groups (nominal, task_control, concurrent, overlap, continuity) are labels only; do not emit them as weight keys.
-A useful plan (1) keeps every request type represented, (2) over-samples cells whose failures the harness can act on (timing, task control, delivery, receipts, instructions) rather than cells that fail because the delegation model is simply wrong, (3) does not chase a signature the loop has already failed on repeatedly with the same evidence, (4) spends fresh variants on an actionable failure or as a regression guard for a repair just kept.
-You are not an adversary. The pool is what the gates measure. Refilling it every round with harder variants of one signature the harness cannot move stalls the collaboration score even when the harness improves elsewhere.
-Rotation rule: a signature listed under ceilings is the interaction model's own capability. Never spend fresh variants on it and do not up-weight its cells. A signature listed under stuck, or one the editor has attempted in two consecutive rounds without a retained repair, gets no fresh variants either. Rotate the quota to the next actionable signatures and to regression guards. Keep the fresh-variant share modest: a fixed core plus a weighted sample is what makes exams comparable.
-Output only JSON."""
+
+Each round draws a fixed-size evaluation pool from the development set. The Harness Editor then proposes genome patches against the actionable failures, and the development (Gate A) and protection (Gate B) gates accept or reject each patch.
+
+## Your role
+Choose the round's exam composition by setting:
+1. Sampling weights across request types (`family`), interaction patterns (`dynamic`), and linguistic variations (`perturbation`).
+2. Optional minimum family floors (`floors`).
+3. A small quota of fresh directed variants (`new_items`).
+
+Use the exact JSON axis keys `family`, `dynamic`, and `perturbation`. High-level content groups (conversational, information, reasoning, action) and pattern groups (nominal, task_control, concurrent, overlap, continuity) are descriptive labels only—never emit them as weight keys.
+
+## Planning criteria
+- Keep every request family represented so regressions cannot hide.
+- Over-sample cells with harness-actionable failures (timing, task control, delivery, receipts, instructions, decisions) rather than cells that fail only because the underlying model lacks factual knowledge.
+- Do not chase signatures that the loop has repeatedly failed to move with the same evidence.
+- Spend fresh variants on high-impact actionable failures or as regression guards for recently retained repairs.
+- You are not an adversary: refilling the pool every round with harder variants of an unmovable signature stalls progress even when the harness improves elsewhere.
+
+## Rotation rule
+- Signatures listed under `ceilings` reflect the interaction model's own capability limits: never spend fresh variants on them and do not up-weight their cells.
+- Signatures listed under `stuck`, or attempted in two consecutive rounds without a retained repair, must not receive fresh variants either. Rotate the quota to the next actionable signatures and regression guards.
+- Keep the fresh-variant share modest: a stable fixed core plus a weighted sample keeps rounds comparable.
+
+Return ONLY a valid JSON object matching the requested schema—no prose or markdown fences."""
 
 
 def curator_prompt(*, round_no: int, n_pool: int, n_core: int, n_new: int, inv: dict[str, Any], last_report: dict[str, Any] | None, last_summary: dict[str, Any] | None, prev_plan: ExamPlan | None, prev_outcome: dict[str, Any], experience_tail: str, ceilings_md: str = "") -> str:

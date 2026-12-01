@@ -502,3 +502,109 @@ async def test_a_call_cut_off_mid_sentence_takes_the_whole_utterance(rig_factory
     await rig.advance(3000)
     assert rig.rows("module", "cut_call_settled")[-1]["dropped"] == "called_again"
     assert sum(1 for r in rig.ledger.all_records() if "天气" in r.spec.objective) == 1
+
+
+async def test_a_task_the_fairness_cap_retires_stops_its_worker(rig_factory):
+    rig = await rig_factory(answers={"control": "aside"}, scripts=[MockBackendScript(latency_ms=8000)])
+    first = None
+    for objective in ("weather in Paris", "flights to Tokyo", "price of gold", "news about Mars"):
+        await rig.say(objective)
+        await rig.call("spawn_task", objective=objective)
+        first = first or rig.ledger.latest()
+        await rig.advance(200)
+    assert rig.ledger.get(first.task_id).status == "superseded" and len(rig.ledger.active_tasks()) == 3
+    assert not [t for t in rig.session._bg if t.get_name() == f"worker:{first.task_id}v1" and not t.done()]
+    await rig.advance(20_000)
+    assert not [r for r in rig.rows("task", "commit") if r["task_id"] == first.task_id]
+    assert len(delivered(rig)) == 3
+
+
+async def test_a_hold_placed_while_a_result_waits_out_the_delivery_gap_keeps_it_unspoken(rig_factory):
+    rig = await rig_factory(answers={"control": "aside"}, scripts=[MockBackendScript(latency_ms=2000)])
+    session = rig.session
+    plan = rig.harness.deliver.plan
+
+    def plan_and_hold_on_replan(ctx, rec, *, waited_ms):
+        # the re-plan after the gap runs with the delivery lock held; the user corrects the task then
+        if session._delivery_lock.locked() and session._last_delivery_ms is not None and rec.status == "completed":
+            rec.delivery_hold = True
+        return plan(ctx, rec, waited_ms=waited_ms)
+
+    rig.harness.deliver.plan = plan_and_hold_on_replan
+    await rig.say("weather in Paris")
+    await rig.call("spawn_task", objective="weather in Paris")
+    await rig.call("spawn_task", objective="price of gold")
+    await rig.advance(3000)
+    held = [r for r in rig.ledger.all_records() if r.delivery_hold]
+    assert len(held) == 1 and held[0].status == "completed"
+    assert len(delivered(rig)) == 1 and rig.rows("task", "delivery_waiting")
+
+
+async def test_a_request_builder_that_raises_fails_the_task_instead_of_stranding_it(rig_factory):
+    rig = await rig_factory()
+
+    def boom(ctx, spec):
+        raise RuntimeError("bad skill card")
+
+    rig.harness.worker.build_request = boom
+    await rig.say("what is 17 times 23")
+    await rig.call("spawn_task", objective="17 times 23")
+    await rig.advance(5000)
+    rec = rig.ledger.latest()
+    assert rec.status == "failed" and rec.result.error.startswith("build_request_exception:RuntimeError")
+    assert [c.payload.get("status") for c in delivered(rig)] == ["failed"]
+
+
+async def test_an_exception_in_a_background_task_is_traced(rig_factory):
+    rig = await rig_factory(scripts=[MockBackendScript(latency_ms=500)])
+
+    def boom(ctx, rec, *, waited_ms):
+        raise RuntimeError("deliver override bug")
+
+    rig.harness.deliver.plan = boom
+    await rig.say("what is 17 times 23")
+    await rig.call("spawn_task", objective="17 times 23")
+    await rig.advance(2000)
+    rows = rig.rows("session", "background_error")
+    assert rows and rows[0]["task"].startswith("deliver:") and "deliver override bug" in rows[0]["error"]
+
+
+def test_a_backend_answer_without_content_is_an_error_not_the_word_none():
+    from duplexagent.core.task import TaskSpec
+    from duplexagent.harness import DEFAULT_GENOME, load_harness
+
+    worker = load_harness(DEFAULT_GENOME).worker
+    spec = TaskSpec(objective="weather in Paris")
+    for content in (None, {"answer": "nothing speakable"}):
+        result = worker.parse_response(spec, {"content": content}, 10)
+        assert result.status == "error" and result.error == "empty_backend_answer" and result.spoken_answer == ""
+
+
+def test_guard_refuses_a_payload_that_is_not_json():
+    import pytest
+
+    from duplexagent.core.capabilities import SIM
+    from duplexagent.core.events import FrontendCommand
+    from duplexagent.harness.guard import Guard, GuardViolation
+
+    with pytest.raises(GuardViolation, match="JSON"):
+        Guard(SIM).check(FrontendCommand.handoff_result("c1", {"spoken_answer": object()}, origin="deliver"))
+
+
+def test_an_unvoiced_failure_is_re_injected_as_a_failure_not_an_empty_result():
+    from types import SimpleNamespace
+
+    from duplexagent.core.task import TaskRecord, TaskSpec, WorkerResult
+    from duplexagent.harness import QWEN_REALTIME_GENOME
+    from duplexagent.harness.base import Genome
+    from duplexagent.harness.conductor import Conductor
+
+    ctx = SimpleNamespace(capabilities=SimpleNamespace(response_request=True, mid_session_context_injection=True))
+    spec = TaskSpec(task_id="t1", version=1, objective="做一个 2048 小游戏")
+    failed = TaskRecord(spec=spec, status="failed", result=WorkerResult(task_id="t1", version=1, status="error", error="agent_exit_1"))
+    (cmd,) = Conductor(Genome(QWEN_REALTIME_GENOME)).on_delivery_silent(ctx, failed, 9000)
+    assert cmd.text.startswith("[TASK FAILED]") and "2048" in cmd.text
+
+    done = TaskRecord(spec=spec, status="delivered", result=WorkerResult(task_id="t1", version=1, spoken_answer="做好了。"))
+    (cmd,) = Conductor(Genome(QWEN_REALTIME_GENOME)).on_delivery_silent(ctx, done, 9000)
+    assert cmd.text == "[TASK RESULT] 做好了。"

@@ -271,7 +271,8 @@ def generate_directed(
     exclude_modules: Iterable[str] = (),
     per_cause_cap: int = 40,
 ) -> DirectedBatch:
-    """Propose ``budget`` new dev scenarios targeted at the top failure signatures.
+    """Propose at most ``budget`` new dev scenarios targeted at the top failure signatures
+    (``budget <= 0``: none).
 
     ``per_cause_cap`` bounds how many directed scenarios per cause the dev pool
     may accumulate, so an unsolved signature does not monopolise the pool.
@@ -283,15 +284,18 @@ def generate_directed(
     existing_by_cause: Counter = Counter(t[6:] for s in pool for t in s.tags if t.startswith("cause:"))
     sigs = signatures(outcomes, top_k=top_k, exclude_modules=exclude_modules)
     batch = DirectedBatch(scenarios=[])
-    if not sigs:
+    if not sigs or budget <= 0:
         return batch
     total = sum(s.count for s in sigs)
     for sig in sigs:
+        left = budget - len(batch.scenarios)
+        if left <= 0:
+            break
         room = per_cause_cap - existing_by_cause.get(sig.cause, 0)
         if room <= 0:
             batch.rejected[f"cap:{sig.cause}"] += 1
             continue
-        share = min(room, max(2, round(budget * sig.count / total)))
+        share = min(room, left, max(2, round(budget * sig.count / total)))
         parents = [by_id[x] for x in sig.examples if x in by_id]
         if not parents:
             continue

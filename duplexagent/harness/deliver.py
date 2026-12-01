@@ -13,6 +13,7 @@ Editable data surface: ``genome/deliver/config.json``
   never_over_user     keep waiting past max_wait_ms while the user is still speaking
   after_user_turn_ms  wait this long after the user's last sentence, for a call on it (0 = off)
   result_template     payload rendered with {spoken_answer, summary, task_id}
+  update_note         the payload's note when the result answers a corrected request (version > 1)
   speak_hint          response.create instruction (or null to rely on the payload)
   failure_template    payload for failed tasks
   max_words           trim spoken_answer
@@ -53,8 +54,8 @@ class Deliver(DeliverModule):
             if self.wait_agent and mem.agent_speaking:
                 return DeliveryPlan(action="wait", reason="agent_speaking", recheck_ms=caps.tick_ms)
             if self.after_user_turn_ms and 0 <= ctx.now - mem.last_user_turn_ms() < self.after_user_turn_ms:
-                # the user just finished a sentence and the frontend may be about to call on it
-                # ("刚刚那两个任务出来了吗？"); a status reply then carries this result instead
+                # The user just finished a sentence and the frontend may be about to issue a
+                # status call (e.g. "are those two tasks done?"); that reply will carry this result.
                 return DeliveryPlan(action="wait", reason="user_turn_just_ended", recheck_ms=caps.tick_ms)
             if self.quiet_ms and not mem.is_quiet(ctx.now, self.quiet_ms):
                 remaining = max(self.quiet_ms - mem.quiet_for_ms(ctx.now), caps.tick_ms // 2)
@@ -69,7 +70,7 @@ class Deliver(DeliverModule):
         tmpl = self.cfg.get("result_template", {"status": "completed", "task_id": "{task_id}", "spoken_answer": "{spoken_answer}", "note": "Speak spoken_answer to the user now, in your own voice. Lead with the conclusion."})
         payload = _render(tmpl, spoken_answer=spoken, summary=rec.result.summary[:300], task_id=rec.task_id)
         if rec.version > 1:
-            payload["note"] = 'Say "Updating that." as a whole sentence, then say spoken_answer. Finish every word. Do not call a tool.'
+            payload["note"] = str(self.cfg.get("update_note") or 'First say a short "Updating that." in the user\'s language as a whole sentence, then say spoken_answer. Finish every word. Do not call a tool.')
         window = ((rec.result.raw or {}).get("agent") or {}).get("window")
         if isinstance(window, dict) and window.get("window"):
             # lets the voice model address this conversation later ("tell window 2 to ...")
@@ -94,7 +95,7 @@ class Deliver(DeliverModule):
         return DeliveryPlan(action="deliver", payload=payload, speak_hint=hint or None, channel=channel, inject_text=inject_text, reason=reason)
 
     def render_failure(self, ctx: HarnessContext, rec: TaskRecord) -> DeliveryPlan:
-        tmpl = self.cfg.get("failure_template", {"status": "failed", "task_id": "{task_id}", "note": "The background task failed. Apologise briefly and offer to try again."})
+        tmpl = self.cfg.get("failure_template", {"status": "failed", "task_id": "{task_id}", "note": "The background task failed. Apologize briefly and offer to try again."})
         err = (rec.result.error if rec.result else "")[:120]
         payload = _render(tmpl, task_id=rec.task_id, error=err)
         channel = self._channel(ctx, rec)

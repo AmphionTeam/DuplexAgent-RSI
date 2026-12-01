@@ -3,7 +3,7 @@
 The adapter builds OpenAI-realtime-shaped events; this codec turns them into Gemini Live
 messages and turns Gemini Live messages back into realtime events, so the rest of the
 adapter (event translation, response queueing, handoffs) is shared with the other dialects.
-The mapping follows the qwen-audio-agent project's Google Live provider:
+The wire mapping follows Google Gemini Live's ``BidiGenerateContent`` protocol:
 
     session.update                -> {"setup": {...}}   (first one only: setup cannot change mid-session)
     input_audio_buffer.append     -> {"realtimeInput": {"audio": {"data", "mimeType": "audio/pcm;rate=16000"}}}

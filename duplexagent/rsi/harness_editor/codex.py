@@ -59,7 +59,8 @@ this directory only.
                    `archive/rounds/rNNN/{observe.json,diagnose.json,summary.md,pool.jsonl,traces/,
                    candidates/<id>/{patch.json,rationale.md,diff.md,gateA.json}}`, `archive/pools/dev.jsonl`.
                    Do not look for protect/sealed pools or gate-B details; they are not here on purpose.
-- `src/`           the DuplexAgent package (read only), for the module base classes
+                   Do not open them by absolute path either, and never read `secrets/` or `.env` files.
+- `src/duplexagent/` the DuplexAgent package (read only), for the module base classes
                    (`src/duplexagent/harness/base.py`, defaults `src/duplexagent/harness/<module>.py`)
 - `candidates/`    YOUR OUTPUT (see below)
 
@@ -144,8 +145,11 @@ class CodexEditor:
                 os.symlink(p, dst)  # absolute target
             except FileExistsError:
                 pass
+        # only the package: the repository root also holds runs/ (archives with protect pools),
+        # local/ (banks with protect and sealed splits) and secrets/
+        (ws / "src").mkdir(exist_ok=True)
         try:
-            os.symlink(PKG_ROOT, ws / "src")
+            os.symlink(PKG_ROOT / "duplexagent", ws / "src" / "duplexagent")
         except FileExistsError:
             pass
         pool = rd / "pool.jsonl"
@@ -155,7 +159,10 @@ class CodexEditor:
         return ws
 
     async def run_codex(self, ws: Path) -> tuple[int, str]:
-        prompt = "Read INSTRUCTIONS.md, then REQUEST.md, then work. Produce the candidates as specified."
+        prompt = (
+            "Read INSTRUCTIONS.md, then REQUEST.md, then diagnose the failures and produce "
+            "the requested candidate genomes and rationale.json files under candidates/."
+        )
         cmd = ["codex", "exec", "--skip-git-repo-check", "-C", str(ws), "-s", self.sandbox, "-m", self.model, "-o", str(ws / "last_message.md"), *self.extra_args, prompt]
         (ws / "codex_cmd.txt").write_text(" ".join(cmd) + "\n", encoding="utf-8")
         t0 = time.monotonic()

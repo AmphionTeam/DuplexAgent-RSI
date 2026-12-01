@@ -241,3 +241,38 @@ def test_replay_records_then_replays_offline(tmp_path):
     reworded = {"control": build_spec("intake.control", {**CONTROL, "instructions": "Different wording?"}).question()}
     with pytest.raises(TransportError, match="cassette_miss"):
         offline.ask("state one", reworded)
+
+
+@pytest.mark.parametrize(
+    ("objective", "route"),
+    [("帮我写一个 Python 脚本统计单词", "agent"), ("build me a snake game as a web page", "agent"), ("明天上海天气怎么样", "llm"), ("what is 17 percent of 2340", "llm")],
+)
+def test_builtin_route_sends_software_work_to_an_agent_without_a_decision_model(objective, route):
+    from duplexagent.harness.worker import Worker
+
+    verdict = Decider(DecisionEngine(NullTransport())).ask("worker.route", default=Worker._ROUTE_DEFAULT, objective=objective, kind="action")
+    assert verdict.value == route and verdict.source == "fallback"
+
+
+class _Refusing:
+    name = "refusing"
+    blocking = False
+
+    def __init__(self):
+        self.calls = 0
+
+    def ask(self, state, questions, *, timeout_s=None):
+        self.calls += 1
+        raise TransportError("http_403", detail="This model is not available in your region.")
+
+
+def test_a_lasting_transport_failure_is_logged_once_with_the_services_words(caplog):
+    transport = _Refusing()
+    engine = DecisionEngine(transport)
+    spec = build_spec("intake.control", CONTROL)
+    with caplog.at_level("WARNING", logger="duplexagent.decisions"):
+        for _ in range(3):
+            assert engine.decide(spec, {"running": "a game", "user": "stop"}).source == "fallback"
+    warnings = [r for r in caplog.records if r.name == "duplexagent.decisions"]
+    assert transport.calls == 3 and len(warnings) == 1
+    assert "not available in your region" in warnings[0].getMessage() and "DUPLEXAGENT_PROXY" in warnings[0].getMessage()

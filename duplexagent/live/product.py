@@ -151,9 +151,8 @@ async def run(out_dir: Path, *, only: str = "", genome: Path | None = None, scen
     cfg.max_after_audio_ms = max_after_s * 1000
     wanted = [w.strip() for w in only.split(",") if w.strip()] or [""]
     picked = [s for s in (scenarios if scenarios is not None else load_scenarios()) if any(w in s.scenario_id for w in wanted)]
-    root = Path(__file__).resolve().parents[1] / "genomes" / "basic"
     t0 = time.monotonic()
-    runs = await run_scenarios_live(picked, cfg, out_dir=out_dir, genome=genome or root, concurrency=1, backend_factory=product_backend(out_dir), log=log)
+    runs = await run_scenarios_live(picked, cfg, out_dir=out_dir, genome=genome or cfg.genome, concurrency=1, backend_factory=product_backend(out_dir), log=log)
     report, rows = [f"# live product run  ({time.strftime('%Y-%m-%d %H:%M')}, {time.monotonic() - t0:.0f} s, frontend {cfg.frontend} {cfg.provider().model_id()})"], []
     for r in runs:
         info = summarize(r.trace_rows)

@@ -21,7 +21,7 @@ Data surface ``assist/config.json``::
       "handoff_tool": "spawn_task"
     }
 
-Contract (ARCHITECTURE.md P1, refined): a task may only start from a frontend handoff
+Contract (docs/harness.md, P1): a task may only start from a frontend handoff
 signal. Assist adds no new *source* of signals and never manufactures a task from user
 ASR: form D only *configures* the frontend (a ``tool_choice`` value, a standard
 session.update field) and the frontend's own decoder decides, on its own ASR, whether to

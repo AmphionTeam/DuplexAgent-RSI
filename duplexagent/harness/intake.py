@@ -42,7 +42,7 @@ DEFAULT_ALIASES = {
     "delegate": "spawn_task",
     "background_task": "spawn_task",
     "update_task": "refine_task",
-    "task_start": "spawn_task",  # Gander (Omni-Interaction-Agent) task trio
+    "task_start": "spawn_task",  # legacy nested task-tool schema (task_start / task_send / task_resolve)
     "task_send": "refine_task",
     "cancel_work": "cancel_task",
     "get_work_status": "task_status",
@@ -299,10 +299,18 @@ class Intake(IntakeModule):
                     repairs.append("status_defaulted")
                     target = picked.task_id
             return IntakeDecision(valid=True, control="status", target_task_id=target, repairs=repairs)
-        if not target and active and name == "refine_task":
-            picked = self.pick_target(ctx, uttered, active) or active[-1]
-            target = picked.task_id
-            repairs.append("target_defaulted_to_latest" if picked is active[-1] else "target_named_in_speech")
+        if not target and name == "refine_task":
+            if active:
+                picked = self.pick_target(ctx, uttered, active) or active[-1]
+                target = picked.task_id
+                repairs.append("target_defaulted_to_latest" if picked is active[-1] else "target_named_in_speech")
+            else:
+                # the work has already finished; a follow-up change still belongs to it,
+                # so the coding-agent window and the earlier requirements are kept
+                last = ctx.ledger.latest()
+                if last is not None:
+                    target = last.task_id
+                    repairs.append("refine_continues_latest")
 
         objective = self._objective(ctx, args, repairs)
         if len(objective) < self.min_objective_chars:
@@ -443,7 +451,7 @@ class Intake(IntakeModule):
             args, r = parse_arguments(payload)
             repairs += r
             if "name" in args and isinstance(args.get("arguments"), (dict, str)) and "objective" not in args:
-                # OpenAI/Gander-style nested call: {"name": "task_start", "arguments": {...}}
+                # Nested tool-call payload: {"name": "task_start", "arguments": {...}}
                 raw_name = str(args.pop("name"))
                 inner_args, r2 = parse_arguments(args.pop("arguments"))
                 repairs += r2 + ["nested_tool_call_flattened"]
@@ -453,14 +461,14 @@ class Intake(IntakeModule):
             args_raw = args
         args, r = parse_arguments(args_raw)
         repairs += r
-        # Gander task trio: task_start(name) / task_send(task, lane) / task_resolve(task, action)
+        # Legacy task-tool trio: task_start(name) / task_send(task, lane) / task_resolve(task, action)
         if raw_name == "task_resolve":
             action = str(args.get("action", "cancel")).lower()
             raw_name = "cancel_task" if action == "cancel" else "task_status"
             repairs.append(f"task_resolve:{action}")
         if raw_name in ("task_start", "task_send") and "objective" not in args:
-            # Gander semantics: the call carries only a display name; the trusted ASR turn is the objective.
-            # Keep the label out of the objective fields so _objective falls through to settled ASR.
+            # This schema sends only a display label; bind the actual objective from settled ASR.
+            # Keep the label out of objective fields so _objective falls through to settled ASR.
             label = args.pop("name", None) if raw_name == "task_start" else args.pop("task", None)
             if label:
                 args["display_name"] = str(label)
@@ -702,8 +710,8 @@ def _short_fragment(text: str) -> bool:
 
 
 def task_line(ctx: HarnessContext, rec: Any) -> str:
-    """A task as a judgment sees it: ``[window 2 (2048小游戏)] add Tetris``. Without the window,
-    two games in two windows read alike and a judgment picks between them blind."""
+    """Render a task for decision models: ``[window 2 (2048 game)] add Tetris``. Without
+    the window prefix, parallel projects look indistinguishable to disambiguation decisions."""
     about = _about(rec.spec.objective)
     registry = ctx.extra.get("agent_windows")
     win = registry.for_task(rec.task_id) if registry is not None else None
@@ -711,7 +719,7 @@ def task_line(ctx: HarnessContext, rec: Any) -> str:
 
 
 def _window_in_speech(ctx: HarnessContext, text: str) -> Any | None:
-    """The window the user named by number ("窗口2", "window two"), when there is one."""
+    """Return the window explicitly named by number in speech (e.g. "window 2" / "window two"), if any."""
     registry = ctx.extra.get("agent_windows")
     finder = getattr(registry, "by_number", None)
     return finder(text) if finder is not None and text else None

@@ -2,7 +2,7 @@
   "schema": "duplexagent.genome.v1",
   "version": "qwen-realtime-v1",
   "parent": "basic",
-  "description": "Genome adapted to Qwen Realtime (DashScope): bilingual (zh/en) policy, front-desk voice persona, software work routed to coding-agent windows, and code surfaces refined by RSI rounds against the live model. JEV reads policy/instructions.md and the state questions in intake/decisions.json, worker/decisions.json and stage/questions.json; cue lists in intake/config.json are only the fallback when JEV abstains.",
+  "description": "Genome adapted to Qwen Realtime (DashScope): bilingual (zh/en) front-desk voice persona, software work routed to coding-agent windows, avatar stage control, and code surfaces refined by RSI against the live model. Module judgments live in intake/decisions.json, worker/decisions.json, and stage/questions.json, with explicit fallback rules declared alongside each decision.",
   "modules": {
     "policy": {
       "data": [
@@ -41,6 +41,7 @@
     "worker": {
       "data": [
         "worker/instructions.md",
+        "worker/agent.md",
         "worker/config.json",
         "worker/decisions.json",
         "worker/result_schema.json",
@@ -49,7 +50,7 @@
       "code": [
         "code/worker.py"
       ],
-      "decision": "context package, backend prompt, tool selection, result parsing. decisions.json is the StartLux-Decision wording for which skill to use",
+      "decision": "context package, backend prompt, tool selection, result parsing. decisions.json is the decision-model wording for which skill to use",
       "code_default": "duplexagent/harness/worker.py"
     },
     "deliver": {
@@ -96,6 +97,7 @@
   },
   "protected": [
     "duplexagent/core/*",
+    "duplexagent/decisions/*",
     "duplexagent/harness/base.py",
     "duplexagent/harness/guard.py",
     "duplexagent/harness/textutil.py",

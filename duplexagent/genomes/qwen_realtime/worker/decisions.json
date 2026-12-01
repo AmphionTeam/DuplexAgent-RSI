@@ -1,6 +1,78 @@
 {
-  "skill": {
-    "instructions": "Which one skill should handle this request?",
-    "none": "No tool skill fits. Answer directly."
+  "schema": "duplexagent.decisions.v1",
+  "_about": "Worker routing, window continuity, and skill selection specs for Qwen Realtime. See docs/decisions.md.",
+  "decisions": {
+    "route": {
+      "type": "choice",
+      "state": "{objective}",
+      "instructions": "Which backend should handle this request? The text comes from speech recognition and may contain misheard words. Judge the nature of the work requested rather than isolated keywords.",
+      "criteria": {
+        "llm": "A question, lookup, news query, calculation, comparison, summary, or short piece of writing that requires no local file changes or command execution. Asking how code works or how to write something is still llm.",
+        "agent": "Software or workspace work that creates, edits, fixes, refactors, tests, or runs files, scripts, web pages, games, apps, or project repositories."
+      },
+      "min_confidence": 0.45,
+      "examples": [
+        {"state": "build me a tetris game as a web page", "answer": "agent"},
+        {"state": "帮我写一个贪吃蛇网页小游戏", "answer": "agent"},
+        {"state": "what is the weather in Shenzhen tomorrow", "answer": "llm"},
+        {"state": "今天有什么 AI 新闻", "answer": "llm"}
+      ],
+      "fallback": {
+        "rules": [
+          {"answer": "agent", "regex": ["\\b(?:build|create|make|write|implement|code|develop)\\b.{0,40}\\b(?:app|game|page|website|web ?site|program|script|tool|project|function|component|server|cli|api)\\b"]},
+          {"answer": "agent", "regex": ["\\b(?:fix|debug|refactor|run|rerun|add|update|change)\\b.{0,40}\\b(?:bug|tests?|code|repo|repository|build|script|function|file|files|page|app|game)\\b"]},
+          {"answer": "agent", "contains": ["做一个", "写一个", "开发", "编写", "网页", "网站", "小游戏", "程序", "脚本", "代码", "修复", "重构"]}
+        ],
+        "default": "llm"
+      }
+    },
+    "window": {
+      "type": "choice",
+      "state": "Request:\n{objective}\n\nOpen coding-agent window:\n{window}",
+      "instructions": "The user talks to a coding agent by voice. Does this request continue the work in the open coding-agent window? The text comes from speech recognition and may contain misheard words.",
+      "criteria": {
+        "continue": "Modifies, extends, fixes, runs, verifies, or asks about what that window built or is working on—even without naming it explicitly (e.g. 'make it red', 'add a pause button', 'run the tests again').",
+        "new": "A separate project or file set, an explicit request for a new window, or a general question, lookup, or chat that does not belong to that window."
+      },
+      "min_confidence": 0.5,
+      "examples": [
+        {"state": "Request:\nadd a pause button\n\nOpen coding-agent window:\nwindow 1: write a snake game as a web page (idle 2 min)", "answer": "continue"},
+        {"state": "Request:\n把蛇的颜色改成红色\n\nOpen coding-agent window:\nwindow 1: 写一个贪吃蛇网页游戏 (idle 1 min)", "answer": "continue"},
+        {"state": "Request:\nwhat is the weather in Beijing tomorrow\n\nOpen coding-agent window:\nwindow 1: write a snake game as a web page (idle 2 min)", "answer": "new"},
+        {"state": "Request:\n新开一个窗口做俄罗斯方块\n\nOpen coding-agent window:\nwindow 1: 写一个贪吃蛇网页游戏 (idle 2 min)", "answer": "new"}
+      ],
+      "fallback": {
+        "rules": [
+          {"answer": "new", "contains": ["新项目", "新建", "新开", "另一个", "另外一个", "新窗口", "重新写一个", "new project", "new window", "another project", "separate", "from scratch"]},
+          {"answer": "continue", "contains": ["继续", "刚才", "接着", "再加", "加一个", "改成", "把它", "那个项目", "这个项目", "上面的", "跑一下测试", "continue", "the same", "keep going", "change it", "make it", "add a ", "add the ", "run the tests", "rerun"]}
+        ],
+        "default": "new"
+      }
+    },
+    "window_pick": {
+      "type": "choice",
+      "state": "Request:\n{objective}\n\nUser said:\n{user}\n\nOpen coding-agent windows:\n{windows}",
+      "instructions": "Several coding-agent windows are open, each with its own project. Does this request continue the work in one of them? Pick a window only when the request modifies, extends, fixes, runs, or asks about that specific project by name or topic. A request for a different project is new, even if it is in the same domain.",
+      "criteria": {
+        "new": "Different work from every listed window, an explicit new-window request, or a question that needs no coding agent."
+      },
+      "min_confidence": 0.5,
+      "fallback": {
+        "rules": [],
+        "default": "new"
+      }
+    },
+    "skill": {
+      "type": "choice",
+      "state": "{objective}",
+      "instructions": "Which single tool skill should handle this request? Choose none if no listed tool skill is needed.",
+      "criteria": {
+        "none": "No listed tool skill applies; answer directly from model knowledge."
+      },
+      "fallback": {
+        "rules": [],
+        "default": null
+      }
+    }
   }
 }
